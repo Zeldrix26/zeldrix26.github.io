@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Loup-garou sans narrateur</title>
+<meta name="description" content="Application de loup-garou pour un seul téléphone posé au centre de la table : une voix de synthèse joue le narrateur.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#160f24;--p1:#221737;--p2:#2e2149;--line:#3d2e5c;--ink:#f1ecff;--mut:#b6abd0;--red:#e5484d;--moon:#f6ecc9;--vil:#78c7a3;--solo:#c890f2}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:"Grenze Gotisch",Georgia,serif;font-weight:800;line-height:1.05;margin:0 0 .4em;letter-spacing:.01em}
+h1{font-size:clamp(40px,10vw,56px)}h2{font-size:30px}h3{font-size:24px}
+p{margin:.3em 0 .8em}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:10px 18px;background:var(--p2);color:var(--ink);font-weight:800;transition:transform .08s,background .15s}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.big{width:100%;min-height:64px;font-size:20px;background:var(--red);color:#fff}
+.moon{background:var(--moon);color:#1d1430}
+.ghost{background:transparent;border:2px solid var(--line)}
+input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);border-radius:12px;min-height:48px;padding:8px 12px}
+#app{max-width:640px;margin:0 auto;padding:0 16px calc(130px + env(safe-area-inset-bottom))}
+.hero{position:relative;margin:0 -16px;height:clamp(260px,46vh,420px);overflow:hidden}
+.hero svg{position:absolute;inset:0;width:100%;height:100%}
+.hero-t{position:absolute;left:20px;top:22px;max-width:58%}
+.hero-t p{color:var(--mut);font-size:16px;line-height:1.4}
+.pane{background:var(--p1);border-radius:20px;padding:18px;margin:18px 0}
+#addf{display:flex;gap:8px}#addf input{flex:1}
+#plist{list-style:none;counter-reset:none;padding:0;margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+#plist li{display:flex;align-items:center;gap:4px;background:var(--p2);border-radius:999px;padding:2px 4px 2px 14px;font-weight:600}
+#plist li button{min-height:40px;width:36px;padding:0;background:transparent;color:var(--mut);font-size:22px;line-height:1}
+.role{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.role:first-of-type{border-top:0}
+.role svg{width:44px;height:44px}
+.role summary{cursor:pointer;font-weight:800;list-style:none}
+.role summary::-webkit-details-marker{display:none}
+.role summary small{display:block;font-weight:600;color:var(--mut);font-size:13px}
+.role details p{font-size:14px;color:var(--mut);margin:.4em 0 0}
+.cnt{display:flex;align-items:center;gap:6px}
+.cnt button{width:44px;min-height:44px;padding:0;font-size:22px}
+.cnt b{width:22px;text-align:center;font-size:18px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;flex-wrap:wrap}
+.opt input[type=checkbox]{width:28px;height:28px;min-height:0;accent-color:var(--red)}
+.opt input[type=range]{flex:1;accent-color:var(--red)}
+.go{position:sticky;bottom:0;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--bg);box-shadow:0 -16px 16px var(--bg)}
+#err{color:#ff9a9d;font-weight:600;min-height:1.5em;margin:0 0 6px;font-size:15px}
+#err.ok{color:var(--vil)}
+.rules{font-size:15px;color:var(--mut)}.rules b{color:var(--ink)}
+.rules li{margin:.3em 0}
+/* game screens */
+.scr{min-height:calc(100vh - 150px);display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px 0;text-align:center}
+.scr .sym{width:120px;height:120px;margin:0 auto}
+.scr .lead{font-size:19px;color:var(--mut)}
+.night{color:var(--mut)}
+.card{border-radius:22px;padding:22px 18px;background:var(--p2);border:3px solid var(--c,var(--line));text-align:center;max-width:420px;margin:0 auto;width:100%}
+.card svg{width:110px;height:110px;color:var(--c)}
+.card h2{color:var(--c);font-size:38px;margin:.2em 0}
+.card .team{font-weight:800;font-size:14px;color:var(--mut)}
+.card p{font-size:16px}
+.cards2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.cards2 .card{padding:14px 8px}.cards2 .card svg{width:70px;height:70px}.cards2 .card h2{font-size:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;text-align:left}
+.grid button{min-height:64px;background:var(--p1);border:3px solid var(--line);font-size:18px;padding:8px 12px;text-align:left;line-height:1.15}
+.grid button small{display:block;font-weight:600;font-size:13px;color:var(--mut)}
+.grid button.sel{border-color:var(--red);background:#3b1a2c}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.row button{flex:1 1 160px}
+.timer{font-family:"Grenze Gotisch",serif;font-size:96px;line-height:1}
+.vil{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;text-align:left}
+.vil li{background:var(--p1);border-radius:12px;padding:8px 12px;font-weight:800}
+.vil li small{display:block;font-weight:600;color:var(--mut);font-size:13px}
+.vil li.dead{opacity:.5;text-decoration:line-through}
+.vil li.dead small{text-decoration:none}
+.end li{opacity:1;text-decoration:none}
+.end li.dead{opacity:.6;text-decoration:none}
+.win{color:var(--moon)}
+#sub{position:fixed;left:0;right:0;bottom:0;padding:14px 64px calc(14px + env(safe-area-inset-bottom)) 18px;background:#0e0918ee;border-top:1px solid var(--line);font-size:18px;font-weight:600;min-height:64px;display:none;z-index:5}
+#sub.on{display:block}
+#mbtn{position:fixed;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:6;width:48px;padding:0;background:var(--p2);display:none;font-size:22px}
+#mbtn.on{display:block}
+#menu{position:fixed;inset:0;background:#0b0713f2;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
+#menu[hidden]{display:none}
+#menu .pane{max-width:420px;width:100%;display:flex;flex-direction:column;gap:10px}
+.danger{background:#5a1d24}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@keyframes glow{50%{opacity:.75}}
+.twinkle{animation:glow 3s ease-in-out infinite}
+</style>
+</head>
+<body>
+<main id="app"><p style="padding:40px 0">Chargement du village…</p></main>
+<div id="sub" aria-live="polite"></div>
+<button id="mbtn" aria-label="Menu">☰</button>
+<div id="menu" hidden><div class="pane">
+  <h3>Pause</h3>
+  <button id="m-rep">Répéter la dernière annonce</button>
+  <button id="m-close" class="moon">Reprendre</button>
+  <button id="m-quit" class="danger">Abandonner la partie</button>
+  <p id="m-conf" hidden>Abandonner ? Les cartes seront perdues. <button id="m-yes" class="danger">Oui, abandonner</button></p>
+</div></div>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const app = $('#app'), sub = $('#sub');
+const FAST = !!window.FAST;
+const T = x => FAST ? 5 : x;
+let GID = 0;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('lg_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('lg_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- Rôles ---------- */
+const WOLF_HEAD = '<path d="M7 8l9 11h16l9-11-2 19-8 12-7 4-7-4-8-12z"/><circle cx="18" cy="27" r="2" fill="currentColor"/><circle cx="30" cy="27" r="2" fill="currentColor"/>';
+const ICON = {
+  loup: WOLF_HEAD + '<path d="M21 36l3 2 3-2"/>',
+  loupblanc: WOLF_HEAD + '<path d="M21 36l3 2 3-2"/><path d="M4 4l4 4M44 4l-4 4"/>',
+  infect: WOLF_HEAD + '<path d="M21 36l3 2 3-2"/><path d="M41 32q4 5 0 9-4-4 0-9z"/>',
+  gml: WOLF_HEAD + '<path d="M18 34l2 5 2-4 2 4 2-4 2 4 2-5"/>',
+  villageois: '<path d="M7 24L24 9l17 15v17H7z"/><path d="M20 41V30h8v11"/><path d="M33 14v-5h4v8"/>',
+  voyante: '<path d="M3 24c9-13 33-13 42 0-9 13-33 13-42 0z"/><circle cx="24" cy="24" r="7"/><circle cx="24" cy="24" r="2.5" fill="currentColor"/>',
+  sorciere: '<path d="M18 6h12M21 6v12L10 38q-2 4 3 4h22q5 0 3-4L27 18V6"/><path d="M14 31h20"/><circle cx="22" cy="36" r="1.5" fill="currentColor"/><circle cx="28" cy="34" r="1" fill="currentColor"/>',
+  chasseur: '<circle cx="24" cy="24" r="14"/><circle cx="24" cy="24" r="4"/><path d="M24 4v10M24 34v10M4 24h10M34 24h10"/>',
+  cupidon: '<path d="M24 41C10 31 6 23 10 16c4-6 12-5 14 1 2-6 10-7 14-1 4 7 0 15-14 25z"/><path d="M5 43L43 7M43 7h-8M43 7v8M5 43l2-6M5 43l6-2"/>',
+  petitefille: '<circle cx="24" cy="15" r="7"/><path d="M24 22L12 42h24z"/><path d="M17 12c-4 2-5 7-3 10M31 12c4 2 5 7 3 10"/>',
+  voleur: '<path d="M5 20q19-7 38 0 0 11-10 11-6 0-9-6-3 6-9 6-10 0-10-11z"/><circle cx="15" cy="22" r="3" fill="currentColor"/><circle cx="33" cy="22" r="3" fill="currentColor"/><path d="M20 38q4 3 8 0"/>',
+  salvateur: '<path d="M24 5l16 6v13c0 10-8 16-16 19-8-3-16-9-16-19V11z"/><path d="M17 24l5 5 9-10"/>',
+  ancien: '<path d="M20 43V14q0-8 8-8t8 8q0 6-6 6"/><path d="M14 43h12"/><path d="M10 30q4-4 8 0"/>',
+  idiot: '<path d="M8 36l6-24 10 16 10-16 6 24z"/><circle cx="14" cy="9" r="3"/><circle cx="34" cy="9" r="3"/><circle cx="24" cy="25" r="2" fill="currentColor"/><path d="M8 40h32"/>',
+  bouc: '<path d="M17 19C9 17 6 8 12 4M31 19c8-2 11-11 5-15"/><path d="M15 18q9-3 18 0l-4 18-5 6-5-6z"/><path d="M22 40l2 5 2-5"/><circle cx="20" cy="25" r="1.5" fill="currentColor"/><circle cx="28" cy="25" r="1.5" fill="currentColor"/>',
+  corbeau: '<path d="M4 27l15-6 7-11 4 10 13 2-11 5-6 12-4-10z"/><circle cx="26" cy="15" r="1.2" fill="currentColor"/>',
+  flute: '<path d="M6 38L40 14" stroke-width="5"/><path d="M36 30v10a3 3 0 1 1-2-3M42 26v8a3 3 0 1 1-2-3"/>',
+  montreur: '<circle cx="24" cy="27" r="13"/><circle cx="13" cy="14" r="5"/><circle cx="35" cy="14" r="5"/><ellipse cx="24" cy="32" rx="5" ry="4"/><circle cx="19" cy="23" r="1.6" fill="currentColor"/><circle cx="29" cy="23" r="1.6" fill="currentColor"/>',
+  renard: '<path d="M6 8l10 10h16l10-10-3 18-15 16-15-16z"/><path d="M18 27l6 6 6-6"/><circle cx="17" cy="23" r="1.5" fill="currentColor"/><circle cx="31" cy="23" r="1.5" fill="currentColor"/>',
+  chevalier: '<path d="M24 4v28M15 32h18M24 32v9M20 43h8"/><path d="M20 9l4-5 4 5"/><circle cx="28" cy="18" r="1.4" fill="currentColor"/><circle cx="21" cy="24" r="1.2" fill="currentColor"/>',
+  chienloup: '<path d="M12 12l-6 16 8 2M36 12l6 16-8 2"/><path d="M12 12h24l2 18-14 12-14-12z"/><circle cx="19" cy="23" r="1.6" fill="currentColor"/><circle cx="29" cy="23" r="1.6" fill="currentColor"/><path d="M21 31h6"/>',
+  enfant: '<circle cx="24" cy="20" r="10"/><path d="M13 17q11-14 22 0"/><path d="M14 43q10-14 20 0"/><circle cx="20" cy="21" r="1.4" fill="currentColor"/><circle cx="28" cy="21" r="1.4" fill="currentColor"/>',
+  soeur: '<circle cx="16" cy="13" r="5"/><circle cx="32" cy="13" r="5"/><path d="M16 18l-7 23h14zM32 18l-7 23h14z"/>',
+  frere: '<circle cx="12" cy="16" r="5"/><circle cx="24" cy="13" r="5"/><circle cx="36" cy="16" r="5"/><path d="M5 41q7-18 14 0M17 41q7-20 14 0M29 41q7-18 14 0"/>',
+  ange: '<ellipse cx="24" cy="7" rx="8" ry="3"/><circle cx="24" cy="19" r="6"/><path d="M24 25v16M18 41h12"/><path d="M5 20q9 0 15 9M43 20q-9 0-15 9"/>',
+  lune: '<path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z"/>'
+};
+ICON.vole = ICON.voleur; ICON.lovers = ICON.cupidon; ICON.charmes = ICON.flute; ICON.infecte = ICON.infect;
+const icon = (id, cls = '') => `<svg class="${cls}" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[id] || ICON.villageois}</svg>`;
+
+const GV = 'Éliminer tous les Loups-Garous.';
+const ROLES = {
+  loup:       {n:'Loup-Garou', team:'loup', max:6, c:'#e5484d', d:"Chaque nuit, les Loups-Garous se réveillent ensemble et choisissent une victime. Le jour, ils se font passer pour d'honnêtes villageois.", g:'Éliminer tous les villageois.'},
+  villageois: {n:'Simple Villageois', team:'village', max:30, c:'#78c7a3', d:"Aucun pouvoir particulier : seulement son flair, sa parole et son vote.", g:GV},
+  voyante:    {n:'Voyante', team:'village', max:1, c:'#7aa7ff', d:"Chaque nuit, elle découvre la carte d'un joueur de son choix.", g:GV},
+  sorciere:   {n:'Sorcière', team:'village', max:1, c:'#b98cff', d:"Elle possède une potion de vie et une potion de mort, chacune utilisable une seule fois dans la partie. Chaque nuit, elle apprend qui a été attaqué : elle peut sauver une victime et/ou empoisonner quelqu'un.", g:GV},
+  chasseur:   {n:'Chasseur', team:'village', max:1, c:'#e8a05a', d:"Quand il meurt, quelle qu'en soit la raison, il élimine immédiatement un joueur de son choix.", g:GV},
+  cupidon:    {n:'Cupidon', team:'village', max:1, c:'#ff7fb0', d:"La première nuit, il désigne deux amoureux (il peut se choisir). Si l'un meurt, l'autre meurt aussitôt de chagrin. Un couple formé de deux camps différents gagne s'il est le dernier en vie.", g:GV},
+  petitefille:{n:'Petite Fille', team:'village', max:1, c:'#ffd166', d:"Pendant le tour des Loups-Garous, elle peut entrouvrir les yeux pour les espionner. Si les loups la surprennent, ils peuvent la choisir comme victime.", g:GV},
+  voleur:     {n:'Voleur', team:'village', max:1, c:'#9fb0c8', d:"La première nuit, il peut échanger sa carte avec celle d'un autre joueur et prendre son rôle. Le joueur volé reçoit la carte Voleur, sans pouvoir : il joue désormais en Simple Villageois.", g:'Celui de la carte volée.'},
+  salvateur:  {n:'Salvateur', team:'village', max:1, c:'#5fd0e0', d:"Chaque nuit, il protège un joueur (lui-même compris) des attaques des loups. Il ne peut pas protéger la même personne deux nuits de suite. Sa protection n'arrête pas la potion de la Sorcière.", g:GV},
+  ancien:     {n:'Ancien', team:'village', max:1, c:'#c9b38a', d:"Il survit à la première attaque des loups. S'il est éliminé par le vote du village, la Sorcière ou le Chasseur, tous les villageois perdent leurs pouvoirs.", g:GV},
+  idiot:      {n:'Idiot du village', team:'village', max:1, c:'#f28f6b', d:"S'il est désigné par le vote du village, il révèle sa carte et reste en vie, mais ne peut plus voter.", g:GV},
+  bouc:       {n:'Bouc émissaire', team:'village', max:1, c:'#a7c76a', d:"En cas d'égalité au vote, c'est lui qui est éliminé. Il désigne alors qui aura le droit de voter le lendemain.", g:GV},
+  corbeau:    {n:'Corbeau', team:'village', max:1, c:'#8d8fa8', d:"Chaque nuit, il peut désigner un joueur, qui commencera le vote du lendemain avec deux voix contre lui.", g:GV},
+  flute:      {n:'Joueur de flûte', team:'solo', max:1, c:'#c890f2', d:"Chaque nuit, il charme deux joueurs. Les joueurs charmés se reconnaissent la nuit. Il gagne seul si tous les autres joueurs en vie sont charmés.", g:'Charmer tous les survivants.'},
+  loupblanc:  {n:'Loup Blanc', team:'solo', max:1, c:'#e9eef5', d:"Il se réveille chaque nuit avec les Loups-Garous. Une nuit sur deux, il se réveille ensuite seul et peut éliminer un Loup-Garou. Il gagne seul s'il est le dernier survivant.", g:'Être le dernier survivant.'},
+  infect:     {n:'Infect Père des Loups', team:'loup', max:1, c:'#b8323a', d:"Loup-Garou. Une seule fois dans la partie, il peut infecter la victime des loups au lieu de la dévorer : elle devient Loup-Garou en secret et garde son éventuel pouvoir.", g:'Éliminer tous les villageois.'},
+  gml:        {n:'Grand Méchant Loup', team:'loup', max:1, c:'#ff6b4a', d:"Loup-Garou. Après le repas des loups, il se réveille seul et dévore une victime supplémentaire, chaque nuit, tant qu'aucun Loup-Garou n'est mort.", g:'Éliminer tous les villageois.'},
+  montreur:   {n:"Montreur d'ours", team:'village', max:1, c:'#b08560', d:"Chaque matin, si au moins un de ses deux voisins directs encore en vie est un Loup-Garou, son ours grogne et la voix l'annonce.", g:GV},
+  renard:     {n:'Renard', team:'village', max:1, c:'#f08a3c', d:"Chaque nuit, il peut flairer un joueur et ses deux voisins directs. S'il y a au moins un Loup-Garou parmi eux, il garde son flair ; sinon, il le perd pour le reste de la partie.", g:GV},
+  chevalier:  {n:"Chevalier à l'épée rouillée", team:'village', max:1, c:'#9aa7b5', d:"S'il est dévoré par les Loups-Garous, son épée rouillée infecte le premier Loup-Garou assis à sa gauche, qui meurt la nuit suivante.", g:GV},
+  chienloup:  {n:'Chien-Loup', team:'village', max:1, c:'#c7a173', d:"La première nuit, il choisit son camp : rester un fidèle villageois ou devenir Loup-Garou.", g:'Celui du camp choisi.'},
+  enfant:     {n:'Enfant sauvage', team:'village', max:1, c:'#8fc46a', d:"La première nuit, il choisit un modèle parmi les joueurs. Si ce modèle meurt, l'Enfant sauvage devient Loup-Garou.", g:GV + " (ou celui des loups s'il le devient)"},
+  soeur:      {n:'Sœur', team:'village', max:2, step:2, c:'#f4a6c8', d:"Les deux Sœurs se reconnaissent la première nuit, puis se réveillent ensemble une nuit sur deux pour se concerter par gestes.", g:GV},
+  frere:      {n:'Frère', team:'village', max:3, step:3, c:'#86b6f0', d:"Les trois Frères se reconnaissent la première nuit, puis se réveillent ensemble une nuit sur deux pour se concerter par gestes.", g:GV},
+  ange:       {n:'Ange', team:'solo', max:1, c:'#fff2a8', d:"En sa présence, la partie commence par un débat et un vote. S'il est éliminé lors de ce premier vote, il gagne seul. Sinon, il devient un Simple Villageois.", g:'Être éliminé au premier vote.'},
+  // pseudo-rôles (tours de nuit)
+  vole:    {n:'Joueur volé', team:'village', c:'#9fb0c8'},
+  lovers:  {n:'Les amoureux', team:'village', c:'#ff7fb0'},
+  charmes: {n:'Les joueurs charmés', team:'solo', c:'#c890f2'},
+  infecte: {n:'Joueur infecté', team:'loup', c:'#b8323a'}
+};
+const BASE = ['loup','villageois','voyante','sorciere','chasseur','cupidon','petitefille','voleur'];
+const EXT = ['loupblanc','infect','gml','salvateur','ancien','idiot','bouc','corbeau','flute','montreur','renard','chevalier','chienloup','enfant','soeur','frere','ange'];
+const ORDER = BASE.concat(EXT);
+const WOLFROLES = ['loup','loupblanc','infect','gml'];
+const TEAM = {loup:'Camp des Loups-Garous', village:'Camp du village', solo:'Joue seul'};
+const rn = id => ROLES[id].n;
+const ORD = ['', 'première', 'deuxième', 'troisième', 'quatrième', 'cinquième', 'sixième', 'septième', 'huitième', 'neuvième', 'dixième', 'onzième', 'douzième'];
+
+/* ---------- Réglages ---------- */
+let names = store.get('names', []);
+let comp = store.get('comp', {});
+let opts = Object.assign({captain:true, debate:4, rate:1, voice:'', speech:true}, store.get('opts', {}));
+const save = () => { store.set('names', names); store.set('comp', comp); store.set('opts', opts); };
+window.claude?.hot?.snapshot?.(() => ({names, comp, opts}));
+
+/* ---------- Voix ---------- */
+let voices = [];
+const loadVoices = () => { try { voices = speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)); } catch (e) { voices = []; } };
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = () => { loadVoices(); const s = $('#o-voice'); if (s) fillVoices(s); }; }
+function pickVoice() {
+  return voices.find(v => v.voiceURI === opts.voice) || voices.find(v => v.lang === 'fr-FR' && v.localService) || voices.find(v => v.lang === 'fr-FR') || voices[0] || null;
+}
+let lastSaid = '';
+function utter(text) { const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; const v = pickVoice(); if (v) u.voice = v; u.rate = opts.rate; return u; }
+function prime() { try { if (opts.speech && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} }
+function say(text) {
+  const g = GID;
+  lastSaid = text;
+  sub.textContent = text; sub.classList.add('on');
+  return new Promise(res => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; if (g === GID) setTimeout(res, T(350)); };
+    if (FAST || !opts.speech || !('speechSynthesis' in window)) { setTimeout(fin, T(900 + text.length * 55)); return; }
+    try {
+      const u = utter(text);
+      u.onend = fin; u.onerror = fin;
+      setTimeout(fin, 4000 + text.length * 110 / opts.rate);
+      speechSynthesis.speak(u);
+    } catch (e) { setTimeout(fin, 900 + text.length * 55); }
+  });
+}
+const wait = t => { const g = GID; return new Promise(r => setTimeout(() => g === GID && r(), T(t))); };
+
+/* ---------- Écrans ---------- */
+// ui(html, handlers, timeout) : résout avec l'action cliquée (data-a), ou 'timeout'
+function ui(html, acts = {}, timeout = 0) {
+  const g = GID;
+  return new Promise(res => {
+    let done = false;
+    const end = v => { if (done || g !== GID) return; done = true; clearTimeout(to); res(v); };
+    app.innerHTML = html; window.scrollTo(0, 0);
+    app.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
+      const a = b.dataset.a;
+      if (acts[a]) { const r = acts[a](b); if (r !== undefined && r !== false) end(r); }
+      else end(a);
+    }));
+    const to = timeout ? setTimeout(() => end('timeout'), T(timeout)) : 0;
+  });
+}
+const P = id => S.players.find(p => p.id === id);
+const alive = () => S.players.filter(p => p.alive);
+const isWolf = p => WOLFROLES.includes(p.role) || !!p.infected || !!p.dogWolf || !!p.feral;
+const camp = p => p.role === 'loupblanc' ? 'blanc' : p.role === 'flute' ? 'flute' : isWolf(p) ? 'loup' : 'village';
+const cardHTML = (role, extra = '') => { const r = ROLES[role]; return `<div class="card" style="--c:${r.c}">${icon(role)}<h2>${esc(r.n)}</h2><div class="team">${TEAM[r.team]}</div><p>${esc(r.d)}</p>${extra}</div>`; };
+async function ok(html, label = 'Terminé') { await ui(`<div class="scr">${html}<button data-a="ok" class="big moon">${label}</button></div>`); }
+
+// Sélection de joueurs. Renvoie toujours un tableau (vide si « none » ou personne à désigner).
+function pick({title, lead = '', ids, n = 1, min = n, none = null, ok: okl = 'Valider', tag = () => ''}) {
+  const g = GID;
+  if (!ids.length) return ui(`<div class="scr"><h2>${title}</h2><p class="lead">Personne ne peut être désigné.</p><button data-a="ok" class="big moon">Continuer</button></div>`).then(() => []);
+  n = Math.min(n, ids.length); min = Math.min(min, n);
+  return new Promise(res => {
+    let sel = [];
+    const draw = () => {
+      app.innerHTML = `<div class="scr"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}
+        <div class="grid">${ids.map(id => `<button data-p="${id}" class="${sel.includes(id) ? 'sel' : ''}">${esc(P(id).name)}${tag(id) ? `<small>${tag(id)}</small>` : ''}</button>`).join('')}</div>
+        <div class="row">${none ? `<button data-x="none" class="ghost">${none}</button>` : ''}<button data-x="ok" class="big" ${sel.length >= Math.max(1, min) && sel.length <= n ? '' : 'disabled'}>${okl}${n > 1 ? ` (${sel.length}/${n})` : ''}</button></div></div>`;
+      app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+        const id = +b.dataset.p;
+        if (sel.includes(id)) sel = sel.filter(x => x !== id);
+        else if (n === 1) sel = [id];
+        else if (sel.length < n) sel.push(id);
+        draw();
+      });
+      app.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { if (g === GID) res(b.dataset.x === 'none' ? [] : sel.slice()); });
+    };
+    draw(); window.scrollTo(0, 0);
+  });
+}
+
+/* ---------- Mise en place ---------- */
+const SCENE = `<svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><radialGradient id="halo"><stop offset="0" stop-color="#fff4d6" stop-opacity=".9"/><stop offset=".45" stop-color="#f6ecc9" stop-opacity=".25"/><stop offset="1" stop-color="#f6ecc9" stop-opacity="0"/></radialGradient>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d0818"/><stop offset="1" stop-color="#2a1b45"/></linearGradient></defs>
+<rect width="400" height="240" fill="url(#sky)"/>
+${[[30,30],[70,60],[120,22],[160,70],[200,35],[350,30],[380,90],[240,15],[95,100],[20,95],[330,140],[180,110]].map(([x,y],i)=>`<circle class="${i%3?'':'twinkle'}" cx="${x}" cy="${y}" r="${i%4?1:1.6}" fill="#f6ecc9"/>`).join('')}
+<circle cx="292" cy="78" r="80" fill="url(#halo)"/><circle cx="292" cy="78" r="36" fill="#f6ecc9"/><circle cx="280" cy="70" r="6" fill="#e9dcb0"/><circle cx="302" cy="92" r="4" fill="#e9dcb0"/>
+<path d="M0 180 Q80 140 170 168 T400 150 V240 H0z" fill="#2c1e47"/>
+<path d="M0 205 Q120 175 230 196 T400 186 V240 H0z" fill="#1d1431"/>
+<g fill="#120b1f">${[[180,196],[196,190],[352,184],[372,190],[390,182]].map(([x,y])=>`<path d="M${x} ${y} l9 -34 l9 34z"/>`).join('')}</g>
+<g fill="#160e26">${[[220,180,30,24],[256,174,26,30],[288,184,34,20],[330,178,22,26]].map(([x,y,w,h])=>`<rect x="${x}" y="${y}" width="${w}" height="${h}"/><path d="M${x-4} ${y} L${x+w/2} ${y-16} L${x+w+4} ${y}z"/>`).join('')}</g>
+<g fill="#f2c35b">${[[228,188],[264,182],[300,190],[264,194],[336,186]].map(([x,y])=>`<rect class="twinkle" x="${x}" y="${y}" width="5" height="6"/>`).join('')}</g>
+<path d="M40 240 L56 196 Q90 182 130 192 L150 240z" fill="#0f0919"/>
+<path fill="#0b0713" d="M80 194 C70 190 60 182 58 170 L64 172 C68 182 76 186 82 186 L86 152 L92 132 L94 118 L92 106 L99 113 L101 104 L104 115 L116 104 L119 107 L110 121 L107 134 L109 162 L111 194 L103 194 L101 172 L97 194z"/>
+</svg>`;
+
+function totalCards() { return ORDER.reduce((s, k) => s + (comp[k] || 0), 0); }
+function suggest() {
+  const n = names.length; const c = {};
+  c.loup = n <= 6 ? 1 : n <= 11 ? 2 : n <= 17 ? 3 : 4;
+  c.voyante = 1;
+  if (n >= 6) c.sorciere = 1;
+  if (n >= 7) c.chasseur = 1;
+  if (n >= 8) c.cupidon = 1;
+  if (n >= 9) c.petitefille = 1;
+  if (n >= 10) c.montreur = 1;
+  if (n >= 11) c.salvateur = 1;
+  if (n >= 12) { c.loup--; c.loupblanc = 1; }
+  if (n >= 13) c.ancien = 1;
+  if (n >= 14) c.renard = 1;
+  if (n >= 15) c.idiot = 1;
+  const used = Object.values(c).reduce((a, b) => a + b, 0);
+  c.villageois = Math.max(0, n - used);
+  comp = c;
+}
+function problems() {
+  const n = names.length;
+  const eaters = (comp.loup || 0) + (comp.infect || 0) + (comp.gml || 0);
+  const wolves = eaters + (comp.loupblanc || 0);
+  if (n < 5) return `Ajoutez au moins 5 joueurs (${n} pour l'instant). Le jeu est conseillé à partir de 8.`;
+  const low = names.map(x => x.toLowerCase());
+  if (new Set(low).size !== low.length) return 'Deux joueurs ont le même prénom : différenciez-les.';
+  const t = totalCards();
+  if (t !== n) return (t < n ? `Il manque ${n - t} carte${n - t > 1 ? 's' : ''}` : `${t - n} carte${t - n > 1 ? 's' : ''} en trop`) + ` : il faut une carte par joueur (${n}).`;
+  if (eaters < 1) return 'Il faut au moins un Loup-Garou (simple, Infect Père des Loups ou Grand Méchant Loup).';
+  if (wolves >= n / 2) return 'Trop de Loups-Garous : ils doivent être moins de la moitié des joueurs.';
+  return '';
+}
+function fillVoices(s) {
+  s.innerHTML = voices.length ? voices.map(v => `<option value="${esc(v.voiceURI)}" ${pickVoice() === v ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('') : '<option value="">Voix française par défaut</option>';
+}
+
+function renderSetup() {
+  GID++; sub.classList.remove('on'); $('#mbtn').classList.remove('on');
+  app.innerHTML = `
+  <section class="hero">${SCENE}<div class="hero-t"><h1>Loup-garou</h1><p>Le téléphone fait le narrateur. Posez-le au milieu de la table et laissez la voix vous guider.</p></div></section>
+  <section class="pane"><h2>Joueurs <small id="pc" class="night"></small></h2>
+    <p class="night" style="font-size:15px">Entrez les joueurs <b>dans l'ordre où ils sont assis</b>, en tournant dans le sens des aiguilles d'une montre. Le Montreur d'ours, le Renard et le Chevalier en ont besoin. La flèche ← avance un joueur d'une place.</p>
+    <form id="addf"><input id="pname" placeholder="Prénom du joueur" maxlength="18" autocomplete="off" enterkeyhint="done" aria-label="Prénom du joueur"><button>Ajouter</button></form>
+    <ol id="plist"></ol></section>
+  <section class="pane"><h2>Cartes</h2><p id="cstat" class="night"></p>
+    <button id="auto" class="ghost" style="width:100%;margin-bottom:6px">Composition conseillée</button>
+    <h3 style="margin-top:14px;font-size:20px">Jeu de base</h3><div id="r-base"></div>
+    <h3 style="margin-top:14px;font-size:20px">Autres personnages</h3><div id="r-ext"></div></section>
+  <section class="pane"><h2>Options</h2>
+    <label class="opt"><span>Élire un Maire (sa voix compte double)</span><input type="checkbox" id="o-cap" ${opts.captain ? 'checked' : ''}></label>
+    <label class="opt"><span>Durée du débat</span><select id="o-deb">${[2,3,4,5,6,8,10].map(m => `<option value="${m}" ${opts.debate == m ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label>
+    <label class="opt"><span>Voix du narrateur</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
+    <label class="opt"><span>Voix</span><select id="o-voice" style="max-width:60%"></select></label>
+    <label class="opt"><span>Vitesse</span><input type="range" id="o-rate" min="0.7" max="1.3" step="0.05" value="${opts.rate}"></label>
+    <button id="o-test" class="ghost" style="width:100%">Tester la voix</button></section>
+  <section class="pane rules"><h2 style="color:var(--ink)">Comment ça se joue</h2><ol>
+    <li><b>Distribution :</b> le téléphone passe de main en main ; chacun regarde sa carte en secret, puis la cache.</li>
+    <li><b>La nuit :</b> tout le monde ferme les yeux. La voix appelle chaque rôle. Celui qui est appelé ouvre les yeux, prend le téléphone, agit, le repose au centre et se rendort.</li>
+    <li><b>Rôles morts :</b> la voix les appelle quand même et attend un temps aléatoire, pour que personne ne puisse rien en déduire.</li>
+    <li><b>Toucher :</b> quand le Voleur, Cupidon, l'Infect Père des Loups ou le Joueur de flûte désigne quelqu'un, c'est lui qui le touche discrètement à l'épaule, comme le ferait un meneur.</li>
+    <li><b>Le jour :</b> la voix annonce les morts et leur carte. Le village débat, vote à main levée, puis une personne indique le résultat sur le téléphone.</li>
+    <li><b>Égalité :</b> le Bouc émissaire meurt s'il est en vie ; sinon le Maire tranche (ou personne ne meurt s'il n'y a pas de maire).</li>
+    <li><b>Petite Fille :</b> elle espionne pendant le tour des loups, sans le téléphone. À vous d'être discrets.</li></ol>
+    <p>Gardez le téléphone bien chargé : l'écran est maintenu allumé pendant la partie quand le navigateur le permet. Si la page est rechargée, la partie en cours est perdue.</p></section>
+  <div class="go"><p id="err"></p><button id="start" class="big">Distribuer les cartes</button></div>`;
+
+  const drawPlayers = () => {
+    $('#plist').innerHTML = names.map((n, i) => `<li>${i ? `<button data-u="${i}" aria-label="Avancer ${esc(n)}">←</button>` : ''}<span>${i + 1}. ${esc(n)}</span><button data-i="${i}" aria-label="Retirer ${esc(n)}">×</button></li>`).join('');
+    $('#pc').textContent = names.length ? `· ${names.length}` : '';
+    $('#plist').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { names.splice(+b.dataset.i, 1); save(); drawPlayers(); drawRoles(); });
+    $('#plist').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; [names[i - 1], names[i]] = [names[i], names[i - 1]]; save(); drawPlayers(); });
+  };
+  const roleRow = k => { const r = ROLES[k], v = comp[k] || 0;
+    return `<div class="role" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${TEAM[r.team]}</small></summary><p>${esc(r.d)}</p></details>
+      <div class="cnt"><button data-k="${k}" data-d="-1" aria-label="Retirer ${esc(r.n)}" ${v ? '' : 'disabled'}>−</button><b style="color:var(--ink)">${v}</b><button data-k="${k}" data-d="1" aria-label="Ajouter ${esc(r.n)}" ${v >= r.max ? 'disabled' : ''}>+</button></div></div>`; };
+  const drawRoles = () => {
+    const open = [...app.querySelectorAll('.role details[open]')].map(d => d.closest('.role').querySelector('[data-k]').dataset.k);
+    $('#r-base').innerHTML = BASE.map(roleRow).join('');
+    $('#r-ext').innerHTML = EXT.map(roleRow).join('');
+    open.forEach(k => app.querySelector(`[data-k="${k}"]`)?.closest('.role').querySelector('details').setAttribute('open', ''));
+    app.querySelectorAll('.cnt button').forEach(b => b.onclick = () => { const k = b.dataset.k, st = ROLES[k].step || 1; comp[k] = Math.max(0, Math.min(ROLES[k].max, (comp[k] || 0) + st * +b.dataset.d)); save(); drawRoles(); });
+    $('#cstat').textContent = `${totalCards()} carte${totalCards() > 1 ? 's' : ''} sur ${names.length} nécessaires (une par joueur).`;
+    const pb = problems(); $('#err').textContent = pb || 'Tout est prêt.'; $('#err').className = pb ? '' : 'ok';
+    $('#start').disabled = !!pb;
+  };
+  $('#addf').onsubmit = e => { e.preventDefault(); const v = $('#pname').value.trim(); if (!v || names.length >= 30) return; names.push(v); $('#pname').value = ''; save(); drawPlayers(); drawRoles(); $('#pname').focus(); };
+  $('#auto').onclick = () => { suggest(); save(); drawRoles(); };
+  $('#o-cap').onchange = e => { opts.captain = e.target.checked; save(); };
+  $('#o-deb').onchange = e => { opts.debate = +e.target.value; save(); };
+  $('#o-sp').onchange = e => { opts.speech = e.target.checked; save(); };
+  $('#o-rate').oninput = e => { opts.rate = +e.target.value; save(); };
+  const vs = $('#o-voice'); fillVoices(vs); vs.onchange = () => { opts.voice = vs.value; save(); };
+  $('#o-test').onclick = () => { prime(); say('La nuit tombe sur le village. Tout le monde ferme les yeux.').then(() => sub.classList.remove('on')); };
+  $('#start').onclick = () => { if (!problems()) { prime(); startGame(); } };
+  drawPlayers(); drawRoles();
+}
+
+/* ---------- Partie ---------- */
+let S = null;
+let wakeLock = null;
+async function lockScreen() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (S && document.visibilityState === 'visible') lockScreen(); });
+
+async function startGame() {
+  GID++;
+  const deck = [];
+  ORDER.forEach(k => { for (let i = 0; i < (comp[k] || 0); i++) deck.push(k); });
+  const cards = shuffle(deck);
+  S = {
+    players: names.map((n, i) => ({id: i, name: n, role: cards[i], start: cards[i], alive: true, charmed: false, lives: 2, idiot: false})),
+    inPlay: new Set(ORDER.filter(k => comp[k])), lovers: null, mayor: null, mayorElected: false,
+    potion: {life: true, death: true}, salvLast: null, crow: null, powersLost: false, night: 0, log: [],
+    robbed: null, model: null, foxPower: true, infectUsed: false, wolfDied: false, rust: null, firstVote: false, angeWon: null
+  };
+  $('#mbtn').classList.add('on');
+  lockScreen();
+  try { await distribute(); await loop(); } catch (e) { console.error(e); }
+}
+
+async function distribute() {
+  sub.classList.remove('on');
+  for (const p of S.players) {
+    await ui(`<div class="scr">${icon('lune', 'sym night')}<p class="lead">Passe le téléphone à</p><h1>${esc(p.name)}</h1><p class="night">Les autres ne regardent pas l'écran.</p><button data-a="go" class="big">Je suis ${esc(p.name)} : voir ma carte</button></div>`);
+    await ui(`<div class="scr"><p class="lead">${esc(p.name)}, ta carte :</p>${cardHTML(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}<button data-a="ok" class="big moon">J'ai retenu, cacher ma carte</button></div>`);
+  }
+  const first = S.inPlay.has('ange') ? 'Commencer la partie' : 'Commencer la première nuit';
+  await ui(`<div class="scr"><h2>Tout le monde connaît sa carte</h2><p class="lead">Posez le téléphone au milieu de la table, écran vers le haut, son au maximum.</p><button data-a="go" class="big">${first}</button></div>`, {go: () => { prime(); return 'go'; }});
+}
+
+// Voisins directs encore en vie (gauche = joueur suivant dans la liste, sens horaire)
+function neighbors(p) {
+  const L = S.players, n = L.length, i = L.indexOf(p), r = [];
+  for (const dir of [1, -1]) for (let k = 1; k < n; k++) { const q = L[((i + dir * k) % n + n) % n]; if (q === p) break; if (q.alive) { if (!r.includes(q)) r.push(q); break; } }
+  return r;
+}
+
+/* Tour d'un rôle la nuit. Si personne ne peut agir : attente aléatoire, pour ne rien trahir. */
+async function turn(role, {call, sleep, act, power = true, phone = true, who = null, active = true}) {
+  await say(call);
+  const actor = who ? who() : alive().find(p => p.role === role);
+  const real = active && !!actor && !(power && S.powersLost && ROLES[role].team === 'village');
+  if (!phone) { await ui(nightHTML(role, false), {}, rnd(8000, 11000)); await say(sleep); return; }
+  const r = await ui(nightHTML(role, true), {}, real ? 0 : rnd(9000, 17000));
+  if (r === 'me') {
+    if (real) await act(actor);
+    else await ui(`<div class="scr"><h2>Rien à faire</h2><p class="lead">Personne ne peut agir à ce tour. Repose le téléphone et ferme les yeux.</p><button data-a="ok" class="big moon">Reposer le téléphone</button></div>`, {}, 6000);
+  }
+  await ui(`<div class="scr">${icon('lune', 'sym night')}<p class="lead">Repose le téléphone au centre et ferme les yeux.</p></div>`, {}, 2500);
+  await say(sleep);
+}
+const nightHTML = (role, phone) => `<div class="scr"><div style="color:${ROLES[role].c}">${icon(role, 'sym')}</div><h2>${role === 'loup' ? 'Les Loups-Garous' : role === 'soeur' ? 'Les Sœurs' : role === 'frere' ? 'Les Frères' : esc(rn(role))}</h2>${phone ? `<p class="lead">Prends le téléphone, puis touche le bouton.</p><button data-a="me" class="big">J'ai le téléphone</button>` : `<p class="lead">Les yeux ouverts, en silence…</p>`}</div>`;
+
+async function night() {
+  S.night++;
+  const N = S.tonight = {attacks: [], protect: null, saved: null, poison: null, infect: null};
+  const n1 = S.night === 1, odd = S.night % 2 === 1;
+  S.crow = null;
+  await say(n1 ? 'La nuit tombe sur le village. Tout le monde ferme les yeux.' : `La ${ORD[S.night] || S.night + 'ième'} nuit tombe. Tout le monde ferme les yeux.`);
+  await wait(2500);
+  const has = k => S.inPlay.has(k);
+  const tagSelf = me => i => i === me.id ? 'toi' : '';
+
+  if (n1 && has('voleur')) {
+    await turn('voleur', {
+      call: 'Voleur, ouvre les yeux et prends le téléphone.', sleep: 'Voleur, rendors-toi.', power: false,
+      act: async p => {
+        const r = await pick({title: 'Avec qui échanges-tu ta carte ?', lead: 'Tu prends sa carte et son rôle ; il reçoit ta carte de Voleur, sans pouvoir.', ids: alive().filter(x => x.id !== p.id).map(x => x.id), none: 'Ne rien voler', ok: 'Voler'});
+        if (!r.length) { S.log.push(`Le Voleur (${p.name}) ne vole personne.`); return; }
+        const t = P(r[0]), nr = t.role;
+        t.role = 'voleur'; p.role = nr; S.robbed = t.id;
+        S.log.push(`Le Voleur (${p.name}) vole la carte de ${t.name} et devient ${rn(nr)}.`);
+        await ok(`<p class="lead">Tu as pris la carte de ${esc(t.name)}. Tu es désormais</p>${cardHTML(nr)}<p class="lead">Repose le téléphone, puis va toucher discrètement l'épaule de ${esc(t.name)} avant de te rendormir.</p>`, "J'y vais");
+      }
+    });
+    await turn('vole', {
+      call: 'Si le Voleur vient de te toucher l\'épaule, ouvre les yeux et prends le téléphone.', sleep: 'Joueur volé, rendors-toi.', power: false,
+      who: () => S.robbed != null ? P(S.robbed) : null,
+      act: async p => ok(`<p class="lead">${esc(p.name)}, le Voleur a pris ta carte. Ta nouvelle carte :</p>${cardHTML('voleur', '<p><b>Son pouvoir ne servait que la première nuit : tu joues désormais comme un Simple Villageois.</b></p>')}`, 'Compris')
+    });
+  }
+
+  if (n1 && has('chienloup')) await turn('chienloup', {
+    call: 'Chien-Loup, ouvre les yeux et prends le téléphone.', sleep: 'Chien-Loup, rendors-toi.', power: false,
+    act: async p => {
+      const r = await ui(`<div class="scr">${icon('chienloup', 'sym')}<h2>Quel camp choisis-tu ?</h2><p class="lead">Ce choix est définitif.</p><div class="row" style="flex-direction:column"><button data-a="v" class="moon">Rester fidèle au village</button><button data-a="w" class="big">Devenir Loup-Garou</button></div></div>`);
+      p.dogWolf = r === 'w';
+      S.log.push(`Le Chien-Loup (${p.name}) ${p.dogWolf ? 'rejoint les loups' : 'reste au village'}.`);
+      if (p.dogWolf) await ok('<h2>Tu es un Loup-Garou</h2><p class="lead">Tu te réveilleras avec la meute, dès cette nuit.</p>', 'Compris');
+    }
+  });
+
+  if (n1 && has('enfant')) await turn('enfant', {
+    call: 'Enfant sauvage, ouvre les yeux et prends le téléphone.', sleep: 'Enfant sauvage, rendors-toi.', power: false,
+    act: async p => {
+      const [id] = await pick({title: 'Qui est ton modèle ?', lead: "S'il meurt, tu deviendras Loup-Garou.", ids: alive().filter(x => x.id !== p.id).map(x => x.id)});
+      if (id != null) { S.model = {child: p.id, model: id}; S.log.push(`L'Enfant sauvage (${p.name}) prend ${P(id).name} pour modèle.`); }
+    }
+  });
+
+  if (n1 && has('cupidon')) {
+    await turn('cupidon', {
+      call: 'Cupidon, ouvre les yeux et prends le téléphone.', sleep: 'Cupidon, rendors-toi.', power: false,
+      act: async p => {
+        const ids = await pick({title: 'Désigne les deux amoureux', lead: 'Tu peux te choisir toi-même.', ids: alive().map(x => x.id), n: 2, tag: tagSelf(p)});
+        if (ids.length < 2) return;
+        S.lovers = ids; S.log.push(`Cupidon (${p.name}) unit ${P(ids[0]).name} et ${P(ids[1]).name}.`);
+        await ok(`<h2>${esc(P(ids[0]).name)} ❤ ${esc(P(ids[1]).name)}</h2><p class="lead">Repose le téléphone, puis va toucher discrètement l'épaule des deux amoureux avant de te rendormir.</p>`, "J'y vais");
+      }
+    });
+    await turn('lovers', {call: 'Les amoureux, ceux que Cupidon a touchés, ouvrez les yeux et regardez-vous.', sleep: 'Les amoureux, rendormez-vous.', phone: false});
+  }
+
+  if (odd && has('soeur')) await turn('soeur', {call: n1 ? 'Les deux Sœurs, ouvrez les yeux et reconnaissez-vous.' : 'Les deux Sœurs, ouvrez les yeux et concertez-vous par gestes.', sleep: 'Les Sœurs, rendormez-vous.', phone: false});
+  if (odd && has('frere')) await turn('frere', {call: n1 ? 'Les trois Frères, ouvrez les yeux et reconnaissez-vous.' : 'Les trois Frères, ouvrez les yeux et concertez-vous par gestes.', sleep: 'Les Frères, rendormez-vous.', phone: false});
+
+  if (has('salvateur')) await turn('salvateur', {
+    call: 'Salvateur, ouvre les yeux et prends le téléphone.', sleep: 'Salvateur, rendors-toi.',
+    act: async p => {
+      const last = S.salvLast != null ? P(S.salvLast) : null;
+      const [id] = await pick({title: 'Qui protèges-tu cette nuit ?', lead: last && last.alive ? `Pas ${esc(last.name)} : protégé la nuit dernière.` : '', ids: alive().filter(x => x.id !== S.salvLast).map(x => x.id), tag: tagSelf(p)});
+      if (id != null) { N.protect = id; S.salvLast = id; S.log.push(`Nuit ${S.night} : le Salvateur protège ${P(id).name}.`); }
+    }
+  });
+
+  if (has('voyante')) await turn('voyante', {
+    call: 'Voyante, ouvre les yeux et prends le téléphone.', sleep: 'Voyante, rendors-toi.',
+    act: async p => {
+      const [id] = await pick({title: 'Quelle carte veux-tu voir ?', ids: alive().filter(x => x.id !== p.id).map(x => x.id)});
+      if (id == null) return;
+      S.log.push(`Nuit ${S.night} : la Voyante regarde ${P(id).name} (${rn(P(id).role)}).`);
+      await ok(`<p class="lead">${esc(P(id).name)} est</p>${cardHTML(P(id).role)}`, 'Compris');
+    }
+  });
+
+  if (has('renard')) await turn('renard', {
+    call: 'Renard, ouvre les yeux et prends le téléphone.', sleep: 'Renard, rendors-toi.', active: S.foxPower,
+    act: async p => {
+      const ids = await pick({title: 'Qui flaires-tu ?', lead: 'Le joueur choisi et ses deux voisins directs seront flairés.', ids: alive().map(x => x.id), none: 'Ne pas flairer', ok: 'Flairer', tag: tagSelf(p)});
+      if (!ids.length) return;
+      const c = P(ids[0]), grp = [c, ...neighbors(c)], found = grp.some(isWolf);
+      if (!found) S.foxPower = false;
+      S.log.push(`Nuit ${S.night} : le Renard flaire ${grp.map(x => x.name).join(', ')} : ${found ? 'au moins un loup' : 'aucun loup, il perd son flair'}.`);
+      await ok(`${icon('renard', 'sym')}<h2>${found ? 'Ça sent le loup !' : 'Aucun loup ici'}</h2><p class="lead">${grp.map(x => esc(x.name)).join(', ')} : ${found ? 'au moins un Loup-Garou parmi eux. Tu gardes ton flair.' : "aucun Loup-Garou. Tu perds ton flair pour le reste de la partie."}</p>`, 'Compris');
+    }
+  });
+
+  const wolfTargets = () => alive().filter(x => !isWolf(x) && !N.attacks.some(a => a.id === x.id)).map(x => x.id);
+  await turn('loup', {
+    call: n1 ? 'Loups-Garous, ouvrez les yeux et reconnaissez-vous. Mettez-vous d\'accord en silence sur une victime, puis l\'un de vous prend le téléphone.' : 'Loups-Garous, ouvrez les yeux. Choisissez votre victime en silence, puis l\'un de vous prend le téléphone.',
+    sleep: 'Les Loups-Garous se rendorment.', power: false, who: () => alive().find(isWolf),
+    act: async () => {
+      const [id] = await pick({title: 'Qui dévorez-vous ?', lead: 'Montrez-vous la cible du doigt avant de valider.', ids: wolfTargets(), ok: 'Dévorer'});
+      if (id == null) return;
+      const v = P(id);
+      if (!S.infectUsed && alive().some(x => x.role === 'infect')) {
+        const r = await ui(`<div class="scr">${icon('infect', 'sym')}<h2>Infect Père des Loups</h2><p class="lead">Veux-tu infecter ${esc(v.name)} au lieu de le dévorer ? Il rejoindrait la meute en secret. Une seule fois dans la partie.</p><div class="row" style="flex-direction:column"><button data-a="inf" class="moon">Infecter ${esc(v.name)}</button><button data-a="eat" class="big">Non, le dévorer</button></div></div>`);
+        if (r === 'inf') {
+          S.infectUsed = true; N.infect = id; v.infected = true;
+          S.log.push(`Nuit ${S.night} : l'Infect Père des Loups infecte ${v.name}.`);
+          await ok(`<h2>${esc(v.name)} est infecté</h2><p class="lead">Repose le téléphone. Père des Loups, va toucher discrètement l'épaule de ${esc(v.name)} avant de te rendormir.</p>`, "J'y vais");
+          return;
+        }
+      }
+      N.attacks.push({id, by: 'loups'}); S.log.push(`Nuit ${S.night} : les loups attaquent ${v.name}.`);
+    }
+  });
+
+  if (has('infect')) await turn('infecte', {
+    call: 'Si le Père des Loups vient de te toucher l\'épaule, ouvre les yeux et prends le téléphone.', sleep: 'Joueur infecté, rendors-toi.', power: false,
+    who: () => N.infect != null ? P(N.infect) : null,
+    act: async p => ok(`<p class="lead">${esc(p.name)}, tu as été infecté : tu es désormais un <b>Loup-Garou</b>. Tu te réveilleras avec la meute dès la prochaine nuit et tu gagnes avec elle. Tu gardes ta carte et son pouvoir :</p>${cardHTML(p.role)}`, 'Compris')
+  });
+
+  if (has('gml')) await turn('gml', {
+    call: 'Grand Méchant Loup, ouvre les yeux et prends le téléphone.', sleep: 'Grand Méchant Loup, rendors-toi.', power: false, active: !S.wolfDied,
+    act: async () => {
+      const [id] = await pick({title: 'Quelle victime de plus ?', ids: wolfTargets(), ok: 'Dévorer'});
+      if (id != null) { N.attacks.push({id, by: 'gml'}); S.log.push(`Nuit ${S.night} : le Grand Méchant Loup attaque ${P(id).name}.`); }
+    }
+  });
+
+  if (has('loupblanc') && !odd) await turn('loupblanc', {
+    call: 'Loup Blanc, ouvre les yeux et prends le téléphone.', sleep: 'Loup Blanc, rendors-toi.', power: false,
+    act: async p => {
+      const ids = await pick({title: 'Quel Loup-Garou élimines-tu ?', ids: alive().filter(x => x.id !== p.id && isWolf(x)).map(x => x.id), none: 'Personne', ok: 'Éliminer'});
+      if (ids.length) { N.attacks.push({id: ids[0], by: 'lb'}); S.log.push(`Nuit ${S.night} : le Loup Blanc attaque ${P(ids[0]).name}.`); }
+    }
+  });
+
+  if (has('sorciere')) await turn('sorciere', {
+    call: 'Sorcière, ouvre les yeux et prends le téléphone.', sleep: 'Sorcière, rendors-toi.',
+    act: async p => {
+      while (true) {
+        const vs = N.attacks.map(a => P(a.id)), pt = S.potion;
+        const r = await ui(`<div class="scr">${icon('sorciere', 'sym')}<h2>${vs.length ? `Cette nuit, ${vs.map(v => esc(v.name) + (v.id === p.id ? ' (toi !)' : '')).join(' et ')} ${vs.length > 1 ? 'ont' : 'a'} été attaqué${vs.length > 1 ? 's' : ''}` : 'Personne n\'a été attaqué cette nuit'}</h2>
+          <p class="lead">${N.saved != null ? `Tu as sauvé ${esc(P(N.saved).name)}. ` : ''}${N.poison != null ? `Tu empoisonnes ${esc(P(N.poison).name)}. ` : ''}Potion de vie : ${pt.life ? 'disponible' : 'utilisée'} · Potion de mort : ${pt.death ? 'disponible' : 'utilisée'}</p>
+          <div class="row" style="flex-direction:column">${pt.life ? vs.map(v => `<button data-a="s${v.id}" class="moon">Sauver ${esc(v.name)}</button>`).join('') : ''}
+          ${pt.death && N.poison == null ? '<button data-a="death">Empoisonner quelqu\'un</button>' : ''}
+          <button data-a="end" class="big">Terminer</button></div></div>`);
+        if (r === 'end') break;
+        if (r[0] === 's') { N.saved = +r.slice(1); pt.life = false; S.log.push(`Nuit ${S.night} : la Sorcière sauve ${P(N.saved).name}.`); }
+        if (r === 'death') {
+          const ids = await pick({title: 'Qui empoisonnes-tu ?', ids: alive().filter(x => x.id !== p.id).map(x => x.id), none: 'Annuler', ok: 'Empoisonner'});
+          if (ids.length) { N.poison = ids[0]; pt.death = false; S.log.push(`Nuit ${S.night} : la Sorcière empoisonne ${P(ids[0]).name}.`); }
+        }
+      }
+    }
+  });
+
+  if (has('flute')) {
+    await turn('flute', {
+      call: 'Joueur de flûte, ouvre les yeux et prends le téléphone.', sleep: 'Joueur de flûte, rendors-toi.', power: false,
+      act: async p => {
+        const sel = await pick({title: 'Qui charmes-tu cette nuit ?', lead: 'Deux joueurs pas encore charmés.', ids: alive().filter(x => x.id !== p.id && !x.charmed).map(x => x.id), n: 2});
+        if (!sel.length) return;
+        sel.forEach(i => P(i).charmed = true); S.log.push(`Nuit ${S.night} : le Joueur de flûte charme ${sel.map(i => P(i).name).join(' et ')}.`);
+        await ok(`<h2>${sel.map(i => esc(P(i).name)).join(' et ')}</h2><p class="lead">Repose le téléphone, puis va toucher discrètement leur épaule avant de te rendormir.</p>`, "J'y vais");
+      }
+    });
+    await turn('charmes', {call: 'Les joueurs charmés, ouvrez les yeux et reconnaissez-vous.', sleep: 'Les joueurs charmés, rendormez-vous.', phone: false});
+  }
+
+  if (has('corbeau')) await turn('corbeau', {
+    call: 'Corbeau, ouvre les yeux et prends le téléphone.', sleep: 'Corbeau, rendors-toi.',
+    act: async p => {
+      const ids = await pick({title: 'Qui marques-tu ?', lead: 'Il commencera le vote avec deux voix contre lui.', ids: alive().filter(x => x.id !== p.id).map(x => x.id), none: 'Personne'});
+      if (ids.length) { S.crow = ids[0]; S.log.push(`Nuit ${S.night} : le Corbeau marque ${P(ids[0]).name}.`); }
+    }
+  });
+
+  // Résolution de la nuit
+  const deaths = [];
+  const add = (id, cause, by) => { if (P(id).alive && !deaths.some(d => d.id === id)) deaths.push({id, cause, by}); };
+  if (S.rust != null) { add(S.rust, 'rouille'); S.rust = null; }
+  for (const a of N.attacks) {
+    if (a.id === N.saved || a.id === N.protect) continue;
+    const v = P(a.id);
+    if (v.role === 'ancien' && v.lives > 1 && !S.powersLost && !deaths.some(d => d.id === v.id)) { v.lives--; S.log.push(`L'Ancien (${v.name}) survit à l'attaque.`); continue; }
+    add(a.id, 'nuit', a.by);
+  }
+  if (N.poison != null) add(N.poison, 'sorciere');
+  return deaths;
+}
+
+const DEATH = {
+  nuit: n => `${n} ne se réveillera pas.`, sorciere: n => `${n} ne se réveillera pas.`,
+  rouille: n => `${n} est mort du tétanos : l'épée rouillée du Chevalier a fait son œuvre.`,
+  vote: n => `Le village a éliminé ${n}.`, bouc: n => `Égalité : le Bouc émissaire, ${n}, est sacrifié.`,
+  chasseur: n => `Le Chasseur abat ${n}.`, chagrin: n => `Fou de chagrin, ${n} rejoint son amour dans la mort.`
+};
+async function kill(list) {
+  const q = list.slice(); let mayorDied = false;
+  while (q.length) {
+    const d = q.shift(), p = P(d.id);
+    if (!p.alive) continue;
+    const wasWolf = isWolf(p);
+    p.alive = false; p.cause = d.cause;
+    if (wasWolf) S.wolfDied = true;
+    S.log.push(`${p.name} (${rn(p.role)}${p.infected ? ', infecté' : ''}) meurt — ${d.cause}.`);
+    await deadScreen(p, DEATH[d.cause](p.name) + ` Sa carte était : ${rn(p.role)}.` + (p.infected ? ' Il avait été infecté par les loups.' : p.dogWolf ? ' Il avait rejoint les loups.' : p.feral ? ' Il était devenu Loup-Garou.' : ''));
+    if (p.id === S.mayor) mayorDied = true;
+    if (p.role === 'ange' && S.firstVote && (d.cause === 'vote' || d.cause === 'bouc')) S.angeWon = p.id;
+    if (S.model && S.model.model === p.id) { const c = P(S.model.child); if (c.alive && !isWolf(c)) { c.feral = true; S.log.push(`L'Enfant sauvage (${c.name}) devient Loup-Garou.`); } }
+    if (p.role === 'chevalier' && d.cause === 'nuit' && (d.by === 'loups' || d.by === 'gml') && !S.powersLost) {
+      const L = S.players, i = L.indexOf(p);
+      for (let k = 1; k < L.length; k++) { const w = L[(i + k) % L.length]; if (w.alive && isWolf(w)) { S.rust = w.id; S.log.push(`L'épée rouillée infecte ${w.name}.`); break; } }
+    }
+    if (p.role === 'ancien' && ['vote', 'sorciere', 'chasseur'].includes(d.cause) && !S.powersLost) {
+      S.powersLost = true;
+      await say('Le village a tué son Ancien. Par cette faute, tous les villageois perdent leurs pouvoirs.');
+    }
+    if (S.lovers && S.lovers.includes(p.id)) {
+      const o = P(S.lovers.find(i => i !== p.id));
+      if (o.alive && !q.some(x => x.id === o.id)) { await say(`${p.name} était amoureux de ${o.name}.`); q.unshift({id: o.id, cause: 'chagrin'}); }
+    }
+    if (p.role === 'chasseur' && !S.powersLost) {
+      const ids = alive().filter(x => !q.some(y => y.id === x.id)).map(x => x.id);
+      if (ids.length) {
+        await say(`${p.name}, tu étais le Chasseur. Prends le téléphone et désigne qui tu emportes avec toi.`);
+        const [id] = await pick({title: `${esc(p.name)}, qui abats-tu ?`, ids, ok: 'Tirer'});
+        if (id != null) q.push({id, cause: 'chasseur'});
+      }
+    }
+  }
+  if (mayorDied) {
+    const m = P(S.mayor), ids = alive().map(x => x.id);
+    S.mayor = null;
+    if (ids.length && !winner()) {
+      await say(`${m.name} était le Maire. Avant de partir, désigne ton successeur.`);
+      const [id] = await pick({title: `${esc(m.name)}, qui sera le nouveau Maire ?`, ids, ok: 'Nommer'});
+      if (id != null) { S.mayor = id; await say(`${P(id).name} est le nouveau Maire.`); }
+    }
+  }
+}
+async function deadScreen(p, text) {
+  const s = say(text);
+  app.innerHTML = `<div class="scr"><p class="lead">${esc(text.split(' Sa carte')[0])}</p>${cardHTML(p.role)}</div>`;
+  window.scrollTo(0, 0);
+  await s; await wait(1500);
+}
+
+const mixedCouple = () => S.lovers && camp(P(S.lovers[0])) !== camp(P(S.lovers[1]));
+function winner() {
+  const al = alive();
+  if (S.angeWon != null) return {w: 'ange', t: `${P(S.angeWon).name} était l'Ange : éliminé dès le premier vote, il remonte au ciel et gagne seul !`};
+  if (!al.length) return {w: 'none', t: 'Il ne reste personne. Le village est désert : personne ne gagne.'};
+  const fl = al.find(p => p.role === 'flute');
+  if (fl && al.every(p => p === fl || p.charmed)) return {w: 'flute', t: `Tous les survivants sont charmés. Le Joueur de flûte, ${fl.name}, gagne seul !`};
+  if (mixedCouple() && al.length === 2 && al.every(p => S.lovers.includes(p.id))) return {w: 'lovers', t: `${al[0].name} et ${al[1].name}, les amoureux, sont les derniers survivants. L'amour l'emporte !`};
+  if (al.length === 1 && al[0].role === 'loupblanc') return {w: 'blanc', t: `${al[0].name}, le Loup Blanc, est le dernier survivant. Il gagne seul !`};
+  const wolves = al.filter(isWolf);
+  if (!wolves.length && !fl) return {w: 'village', t: 'Tous les Loups-Garous sont morts. Le village est sauvé !'};
+  if (wolves.length === al.length && !al.some(p => p.role === 'loupblanc')) return {w: 'loup', t: 'Il ne reste que des Loups-Garous. Les loups ont gagné !'};
+  return null;
+}
+
+const villageHTML = () => `<ul class="vil">${S.players.map(p => `<li class="${p.alive ? '' : 'dead'}">${esc(p.name)}${p.id === S.mayor ? ' ★' : ''}<small>${p.alive ? (p.idiot ? 'Idiot du village · ne vote plus' : p.id === S.mayor ? 'Maire' : 'en vie') : rn(p.role)}</small></li>`).join('')}</ul>`;
+
+async function electMayor() {
+  if (!opts.captain || S.mayorElected) return;
+  S.mayorElected = true;
+  await say('Le village doit d\'abord élire son Maire. Sa voix comptera double. Discutez, votez à main levée, puis indiquez l\'élu.');
+  const [id] = await pick({title: 'Qui est élu Maire ?', ids: alive().map(x => x.id), ok: 'Élire'});
+  if (id != null) { S.mayor = id; await say(`${P(id).name} est élu Maire.`); }
+}
+
+async function loop() {
+  let w;
+  if (S.inPlay.has('ange')) {
+    await say('Le village se réunit pour la première fois. Un Ange se cache parmi vous : la partie commence par un vote.');
+    await electMayor();
+    S.firstVote = true;
+    await debate(); const r = await vote(); if (r.length) await kill(r);
+    S.firstVote = false;
+    w = winner(); if (w) return end(w);
+    await say('Le village se couche, la nuit approche.'); await wait(1500);
+  }
+  while (true) {
+    const deaths = await night();
+    await say('Le jour se lève sur le village. Tout le monde ouvre les yeux.');
+    if (!deaths.length) await say('Bonne nouvelle : personne n\'est mort cette nuit.');
+    else await kill(deaths);
+    w = winner(); if (w) return end(w);
+    const bear = alive().find(p => p.role === 'montreur');
+    if (bear && !S.powersLost) {
+      const growl = isWolf(bear) || neighbors(bear).some(isWolf);
+      S.log.push(`Matin ${S.night} : l'ours ${growl ? 'grogne' : 'reste silencieux'}.`);
+      await say(growl ? 'Grrrr ! L\'ours du Montreur grogne.' : 'L\'ours du Montreur reste silencieux.');
+    }
+    await electMayor();
+    if (S.crow != null && P(S.crow).alive) await say(`Le Corbeau a marqué ${P(S.crow).name} : il commence le vote avec deux voix contre lui.`);
+    await debate();
+    const r = await vote();
+    if (r.length) await kill(r);
+    w = winner(); if (w) return end(w);
+    await say('Le village se couche, la nuit approche.');
+    await wait(1500);
+  }
+}
+
+async function debate() {
+  await say(`Place au débat. Vous avez ${opts.debate} minutes pour démasquer les Loups-Garous.`);
+  let left = opts.debate * 60;
+  const g = GID;
+  const draw = () => { const t = $('#tm'); if (t) t.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; };
+  const p = ui(`<div class="scr"><h2>Débat</h2><div class="timer" id="tm"></div>${villageHTML()}<div class="row"><button data-a="more" class="ghost">+1 minute</button><button data-a="go" class="big">Passer au vote</button></div></div>`,
+    {more: () => { left += 60; draw(); return false; }});
+  draw();
+  const iv = setInterval(() => {
+    if (g !== GID) return clearInterval(iv);
+    if (left > 0) { left--; draw(); if (left === 60) say('Plus qu\'une minute.'); if (left === 0) say('Le temps est écoulé. Passez au vote.'); }
+  }, FAST ? 1 : 1000);
+  await p; clearInterval(iv);
+}
+
+async function vote() {
+  const voters = alive().filter(p => !p.idiot).length;
+  await say('Votez à main levée. Puis indiquez sur le téléphone qui le village élimine.');
+  const tag = id => [id === S.crow ? '+2 voix (Corbeau)' : '', id === S.mayor ? 'Maire, voix double' : '', P(id).idiot ? 'ne vote plus' : ''].filter(Boolean).join(' · ');
+  const r = await pick({title: 'Qui le village élimine-t-il ?', lead: `${voters} votant${voters > 1 ? 's' : ''}${S.mayor != null ? ', le Maire compte double' : ''}.`, ids: alive().map(x => x.id), none: 'Égalité', ok: 'Éliminer', tag});
+  if (r.length) {
+    const p = P(r[0]);
+    if (p.role === 'idiot' && !p.idiot && !S.powersLost) {
+      p.idiot = true; S.log.push(`${p.name} est l'Idiot du village, gracié.`);
+      await say(`${p.name} retourne sa carte : c'est l'Idiot du village ! Le village l'épargne, mais il ne votera plus.`);
+      await ok(cardHTML('idiot'), 'Continuer');
+      return [];
+    }
+    return [{id: p.id, cause: 'vote'}];
+  }
+  const bouc = alive().find(p => p.role === 'bouc');
+  if (bouc && !S.powersLost) {
+    await kill([{id: bouc.id, cause: 'bouc'}]);
+    if (!winner()) await say('Bouc émissaire, annonce à voix haute qui aura le droit de voter demain.');
+    return [];
+  }
+  if (S.mayor != null && P(S.mayor).alive) {
+    await say('Égalité. Maire, c\'est à toi de trancher.');
+    const ids = await pick({title: 'Maire, qui est éliminé ?', ids: alive().map(x => x.id), none: 'Personne', ok: 'Éliminer'});
+    return ids.length ? [{id: ids[0], cause: 'vote'}] : [];
+  }
+  await say('Égalité. Le village ne parvient pas à se décider : personne n\'est éliminé aujourd\'hui.');
+  return [];
+}
+
+const TITLES = {loup: 'Victoire des loups', village: 'Victoire du village', flute: 'Le flûtiste triomphe', lovers: 'Victoire des amoureux', blanc: 'Victoire du Loup Blanc', ange: "Victoire de l'Ange", none: 'Personne ne gagne'};
+async function end(w) {
+  await say(w.t);
+  const inCouple = p => mixedCouple() && S.lovers.includes(p.id);
+  const won = p => w.w === 'village' ? camp(p) === 'village' && p.role !== 'ange' && !inCouple(p)
+    : w.w === 'loup' ? camp(p) === 'loup' && !inCouple(p)
+    : w.w === 'blanc' ? p.role === 'loupblanc' : w.w === 'flute' ? p.role === 'flute'
+    : w.w === 'lovers' ? S.lovers.includes(p.id) : w.w === 'ange' ? p.id === S.angeWon : false;
+  const extra = p => [p.start !== p.role ? `ex-${rn(p.start)}` : '', p.infected ? 'infecté' : '', p.dogWolf ? 'devenu loup' : '', p.feral ? 'devenu loup' : '', S.lovers && S.lovers.includes(p.id) ? 'amoureux' : '', p.charmed ? 'charmé' : '', p.alive ? '' : 'mort'].filter(Boolean).join(' · ');
+  app.innerHTML = `<div class="scr" style="text-align:left"><h1 class="win" style="text-align:center">${TITLES[w.w]}</h1>
+    <p class="lead" style="text-align:center">${esc(w.t)}</p>
+    <ul class="vil end">${S.players.map(p => `<li class="${p.alive ? '' : 'dead'}" style="border-left:5px solid ${ROLES[p.role].c}">${esc(p.name)}${won(p) ? ' ✓' : ''}<small>${rn(p.role)}${extra(p) ? ' · ' + extra(p) : ''}</small></li>`).join('')}</ul>
+    <details class="pane"><summary><b>Ce qui s'est passé</b></summary><ul class="rules">${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>
+    <div class="row"><button data-a="again" class="big">Rejouer avec les mêmes</button><button data-a="setup" class="ghost">Modifier joueurs et cartes</button></div></div>`;
+  window.scrollTo(0, 0);
+  app.querySelector('[data-a=again]').onclick = () => { prime(); startGame(); };
+  app.querySelector('[data-a=setup]').onclick = () => { S = null; renderSetup(); };
+  $('#mbtn').classList.remove('on');
+  try { wakeLock?.release(); } catch (e) {}
+}
+
+/* ---------- Menu ---------- */
+$('#mbtn').onclick = () => { $('#menu').hidden = false; $('#m-conf').hidden = true; };
+$('#m-close').onclick = () => { $('#menu').hidden = true; };
+// Ne coupe pas l'annonce en cours : la répétition est mise à la suite.
+$('#m-rep').onclick = () => { $('#menu').hidden = true; if (lastSaid && opts.speech && 'speechSynthesis' in window) { try { speechSynthesis.speak(utter(lastSaid)); } catch (e) {} } };
+$('#m-quit').onclick = () => { $('#m-conf').hidden = false; };
+$('#m-yes').onclick = () => { $('#menu').hidden = true; try { speechSynthesis.cancel(); } catch (e) {} S = null; try { wakeLock?.release(); } catch (e) {} renderSetup(); };
+
+const boot = d => { if (d && d.names) { names = d.names; comp = d.comp || comp; opts = Object.assign(opts, d.opts || {}); } renderSetup(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
