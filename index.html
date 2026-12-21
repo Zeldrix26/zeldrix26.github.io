@@ -98,8 +98,8 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .mode{text-align:left;background:var(--p2);border:3px solid transparent;padding:14px 16px;font-size:18px}
 .mode small{display:block;color:var(--mut);font-weight:600;font-size:14px;line-height:1.4;margin-top:4px}
 .mode.sel{border-color:var(--red);background:#3b1a2c}
-.code{font-family:"Grenze Gotisch",serif;font-size:64px;line-height:1;letter-spacing:.12em;color:var(--moon);margin:6px 0}
-.qr{display:flex;justify-content:center;margin:8px 0}.qr svg{background:#fff;border-radius:12px;width:200px;height:200px}
+.code{font-family:Arial,Helvetica,"Segoe UI",Roboto,sans-serif;font-weight:700;font-size:clamp(40px,12vw,60px);line-height:1.1;letter-spacing:.14em;color:#fff;margin:8px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qr{display:flex;justify-content:center;margin:8px 0;color-scheme:light}.qr img{display:block;background:#fff;border-radius:12px;width:min(240px,100%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
 .know{text-align:left;padding-left:1.2em;margin:12px 0 0}.know li{margin:.4em 0}
 .err{color:#ff9a9d;font-weight:600}
 .stackf{display:grid;gap:12px}.stackf label{display:grid;gap:6px;font-weight:700}
@@ -120,6 +120,7 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .hold-cover{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:var(--p2);border:3px dashed var(--line);border-radius:22px}
 .hold-cover svg{width:64px;height:64px}.hold-cover b{font-size:20px}.hold-cover small{color:var(--mut);font-size:14px}
 .joinbox{border:3px solid var(--moon)}.joinbox h2{font-size:26px}
+.codein{font-family:Arial,Helvetica,sans-serif!important;font-size:28px!important;letter-spacing:.2em}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @keyframes glow{50%{opacity:.75}}
 .twinkle{animation:glow 3s ease-in-out infinite}
@@ -648,7 +649,7 @@ function renderJoin(code = '') {
   GID++; RT++; sub.classList.remove('on');
   const sess = store.get('client', null);
   app.innerHTML = `<section class="hero">${SCENE}<div class="hero-t"><h1>Rejoindre</h1><p>Entre le code affiché sur le téléphone de l'hôte.</p></div></section>
-    <section class="pane"><form id="jf" class="stackf"><label>Code de la partie<input id="jc" maxlength="7" autocomplete="off" autocapitalize="characters" value="${esc(code || (sess && sess.code) || '')}" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label>
+    <section class="pane"><form id="jf" class="stackf"><label>Code de la partie<input id="jc" class="codein" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" value="${esc(code || (sess && sess.code) || '')}" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label>
     <label>Ton prénom<input id="jn" maxlength="18" autocomplete="off" value="${esc((sess && sess.name) || '')}"></label>
     <button class="big">Rejoindre</button></form><p id="jerr" class="err"></p>
     <button id="jback" class="ghost" style="width:100%;margin-top:10px">Retour</button></section>`;
@@ -736,7 +737,7 @@ function renderSetup() {
       <h3 style="margin-top:14px;font-size:20px">Joueurs acceptés · ${NET.seats.length}</h3>
       <p class="night" style="font-size:14px">Mets-les dans l'ordre où ils sont assis (sens des aiguilles d'une montre) avec ←.</p>
       <ol class="seats" id="slist">${seatList(NET.seats, s => s.name + (s.token === 'host' ? ' (toi)' : s.conn && s.conn.open ? '' : ' (déconnecté)'), true, s => s.token !== 'host')}</ol>`;
-    needQR().then(() => { const q = qrcode(0, 'M'); q.addData(link); q.make(); const el = $('#qr'); if (el) el.innerHTML = q.createSvgTag({cellSize: 5, margin: 2}); }).catch(() => {});
+    needQR().then(() => { const q = qrcode(0, 'M'); q.addData(link); q.make(); const el = $('#qr'); if (el) el.innerHTML = `<img alt="QR code pour rejoindre la partie ${NET.code}" src="${q.createDataURL(8, 3)}">`; }).catch(() => {});
     $('#cp').onclick = () => { try { navigator.clipboard.writeText(link).then(() => $('#cp').textContent = 'Lien copié', () => {}); } catch (e) {} };
     $('#h-play').onchange = e => { opts.hostPlays = e.target.checked; save(); drawLobby(); drawRoles(); };
     $('#h-name').onchange = e => { opts.hostName = e.target.value; save(); drawLobby(); drawRoles(); };
