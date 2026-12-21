@@ -690,11 +690,11 @@ const RULES = {
     <li><b>Distribution :</b> le meneur appelle chaque joueur et lui montre l'écran avec sa carte.</li>
     <li><b>La nuit :</b> la voix (ou le meneur, si la voix est coupée) appelle chaque rôle. Le joueur appelé ouvre les yeux et montre son choix du doigt ; le meneur le touche sur l'écran et lui montre le résultat si besoin (Voyante, Sorcière…).</li>
     <li><b>Toucher :</b> c'est le meneur qui touche l'épaule des amoureux, du joueur volé, infecté ou charmé.</li>
-    <li><b>Rôles morts :</b> la voix les appelle quand même ; le meneur laisse passer quelques secondes puis continue.</li>
+    <li><b>Rôles morts :</b> une fois la carte révélée, le rôle n'est plus appelé. Quand l'absence trahirait un secret (Renard sans flair…), la voix appelle quand même : le meneur laisse passer quelques secondes puis continue.</li>
     <li><b>Le jour :</b> débat, vote à main levée, puis le meneur indique le résultat.</li></ol>`,
   center: `<ol><li><b>Distribution :</b> le téléphone passe de main en main ; chacun regarde sa carte en secret.</li>
     <li><b>La nuit :</b> tout le monde ferme les yeux. La voix appelle chaque rôle ; celui-ci ouvre les yeux, prend le téléphone au centre, agit, le repose et se rendort.</li>
-    <li><b>Rôles morts :</b> la voix les appelle quand même et attend un temps aléatoire.</li>
+    <li><b>Rôles morts :</b> une fois la carte révélée, le rôle n'est plus appelé. La voix appelle encore, avec une attente au hasard, quand l'absence trahirait un secret (Renard qui a perdu son flair, par exemple).</li>
     <li><b>Toucher :</b> le Voleur, Cupidon, l'Infect Père des Loups et le Joueur de flûte touchent eux-mêmes discrètement l'épaule des joueurs concernés.</li>
     <li><b>Discrétion :</b> pendant la nuit, tapotez tous doucement la table pour couvrir les bruits.</li>
     <li><b>Le jour :</b> débat, vote à main levée, puis une personne indique le résultat. Égalité : le Bouc émissaire meurt, sinon le Maire tranche.</li></ol>`,
@@ -804,7 +804,21 @@ function idleAll() {
 
 /* ----- Tours de nuit ----- */
 // Mode « au centre » : la voix appelle, la personne prend le téléphone.
+// Un rôle n'est plus appelé quand tout le village sait qu'il ne peut plus jouer (carte révélée à sa mort,
+// pouvoirs perdus avec l'Ancien, un loup mort pour le Grand Méchant Loup…). On continue d'appeler
+// quand l'information est secrète : Renard sans flair, loups infectés, Infect qui a déjà servi, etc.
+function publiclyGone(role, power) {
+  if (role === 'loup' || role === 'vole' || role === 'lovers') return false;
+  if (role === 'charmes') return !alive().some(p => p.role === 'flute');
+  if (role === 'infecte') return !alive().some(p => p.role === 'infect');
+  if (role === 'soeur' || role === 'frere') return alive().filter(p => p.role === role).length < 2;
+  if (role === 'gml' && S.wolfDied) return true;
+  if (power && S.powersLost && ROLES[role].team === 'village') return true;
+  const h = S.players.filter(p => p.role === role);
+  return h.length > 0 && h.every(p => !p.alive);
+}
 async function turn(role, {call, sleep, act, power = true, phone = true, who = null, active = true, info = false}) {
+  if (publiclyGone(role, power)) return;
   if (MODE === 'multi') { if (!phone || info) return; return mturn(role, {call, sleep, act, power, who, active}); }
   if (MODE === 'meneur') {
     await say(call);
