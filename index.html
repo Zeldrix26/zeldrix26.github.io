@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Loup-garou sans narrateur</title>
 <meta name="claude:search" content="Application de loup-garou pour un seul téléphone posé au centre de la table : une voix de synthèse joue le narrateur et appelle chaque rôle la nuit, les joueurs se passent le téléphone pour agir. Distribution secrète des cartes, Voyante, Sorcière, Chasseur, Cupidon, Voleur, Salvateur, Ancien, Corbeau, Joueur de flûte et autres rôles classiques. Ambiance de village nocturne sous la pleine lune. Jeu de rôle caché type Mafia ou Werewolf.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#160f24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Loup-garou">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -104,6 +111,10 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .chat{text-align:left;margin-top:6px}.chatlog{max-height:190px;overflow:auto;font-size:15px;margin:8px 0}.chatlog p{margin:.25em 0}
 .chatf{display:flex;gap:8px}.chatf input{flex:1}
 .grid button small.votes{color:var(--red);font-weight:800}
+.resume{border:3px solid var(--red)}
+.scores{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}.scores li{background:var(--p2);border-radius:12px;padding:8px 12px;font-weight:800;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.scores li small{flex-basis:100%;font-weight:600;color:var(--mut);font-size:13px}.scores b{color:var(--moon)}
+.role.off{opacity:.45}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @keyframes glow{50%{opacity:.75}}
 .twinkle{animation:glow 3s ease-in-out infinite}
@@ -168,6 +179,8 @@ const ICON = {
   soeur: '<circle cx="16" cy="13" r="5"/><circle cx="32" cy="13" r="5"/><path d="M16 18l-7 23h14zM32 18l-7 23h14z"/>',
   frere: '<circle cx="12" cy="16" r="5"/><circle cx="24" cy="13" r="5"/><circle cx="36" cy="16" r="5"/><path d="M5 41q7-18 14 0M17 41q7-20 14 0M29 41q7-18 14 0"/>',
   ange: '<ellipse cx="24" cy="7" rx="8" ry="3"/><circle cx="24" cy="19" r="6"/><path d="M24 25v16M18 41h12"/><path d="M5 20q9 0 15 9M43 20q-9 0-15 9"/>',
+  servante: '<circle cx="24" cy="12" r="6"/><path d="M14 44l3-22h14l3 22z"/><path d="M18 30h12M17 36h14"/><path d="M12 22q12-6 24 0"/>',
+  juge: '<path d="M10 20l14-10 8 11-14 10z"/><path d="M24 25l14 14"/><path d="M6 42h20"/>',
   lune: '<path d="M30 6a18 18 0 1 0 12 30A15 15 0 0 1 30 6z"/>'
 };
 ICON.vole = ICON.voleur; ICON.lovers = ICON.cupidon; ICON.charmes = ICON.flute; ICON.infecte = ICON.infect;
@@ -199,6 +212,8 @@ const ROLES = {
   enfant:     {n:'Enfant sauvage', team:'village', max:1, c:'#8fc46a', d:"La première nuit, il choisit un modèle parmi les joueurs. Si ce modèle meurt, l'Enfant sauvage devient Loup-Garou.", g:GV + " (ou celui des loups s'il le devient)"},
   soeur:      {n:'Sœur', team:'village', max:2, step:2, c:'#f4a6c8', d:"Les deux Sœurs se reconnaissent la première nuit, puis se réveillent ensemble une nuit sur deux pour se concerter par gestes.", g:GV},
   frere:      {n:'Frère', team:'village', max:3, step:3, c:'#86b6f0', d:"Les trois Frères se reconnaissent la première nuit, puis se réveillent ensemble une nuit sur deux pour se concerter par gestes.", g:GV},
+  servante:   {n:'Servante dévouée', team:'village', max:1, c:'#d9a7c7', d:"Quand un joueur est éliminé par le vote, elle peut se dévouer avant que sa carte soit révélée : elle prend secrètement sa carte et son rôle, et c'est la carte de Servante qui est révélée à sa place. Impossible si elle est amoureuse.", g:'Celui de la carte reprise.'},
+  juge:       {n:'Juge bègue', team:'village', max:1, c:'#7f9cc9', d:"Une seule fois dans la partie, il peut provoquer un second vote, juste après le premier, sans révéler qui il est.", g:GV, modes:['meneur','multi']},
   ange:       {n:'Ange', team:'solo', max:1, c:'#fff2a8', d:"En sa présence, la partie commence par un débat et un vote. S'il est éliminé lors de ce premier vote, il gagne seul. Sinon, il devient un Simple Villageois.", g:'Être éliminé au premier vote.'},
   // pseudo-rôles (tours de nuit)
   vole:    {n:'Joueur volé', team:'village', c:'#9fb0c8'},
@@ -207,7 +222,7 @@ const ROLES = {
   infecte: {n:'Joueur infecté', team:'loup', c:'#b8323a'}
 };
 const BASE = ['loup','villageois','voyante','sorciere','chasseur','cupidon','petitefille','voleur'];
-const EXT = ['loupblanc','infect','gml','salvateur','ancien','idiot','bouc','corbeau','flute','montreur','renard','chevalier','chienloup','enfant','soeur','frere','ange'];
+const EXT = ['loupblanc','infect','gml','salvateur','ancien','idiot','bouc','corbeau','flute','montreur','renard','chevalier','chienloup','enfant','soeur','frere','ange','servante','juge'];
 const ORDER = BASE.concat(EXT);
 const WOLFROLES = ['loup','loupblanc','infect','gml'];
 const TEAM = {loup:'Camp des Loups-Garous', village:'Camp du village', solo:'Joue seul'};
@@ -218,7 +233,7 @@ const ORD = ['', 'première', 'deuxième', 'troisième', 'quatrième', 'cinquiè
 const QS = new URLSearchParams(location.search);
 let names = store.get('names', []);
 let comp = store.get('comp', {});
-let opts = Object.assign({captain:true, debate:4, rate:1, voice:'', speech:true, mode:'center', hostName:'', hostPlays:true}, store.get('opts', {}));
+let opts = Object.assign({ambient:true, captain:true, debate:4, rate:1, voice:'', speech:true, mode:'center', hostName:'', hostPlays:true}, store.get('opts', {}));
 const save = () => { store.set('names', names); store.set('comp', comp); store.set('opts', opts); };
 window.claude?.hot?.snapshot?.(() => ({names, comp, opts}));
 let MODE = opts.mode;
@@ -238,7 +253,33 @@ function pickVoice() {
 }
 let lastSaid = '';
 function utter(text) { const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; const v = pickVoice(); if (v) u.voice = v; u.rate = opts.rate; return u; }
-function prime() { try { if (opts.speech && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} }
+const AMB = {ctx: null, on: false};
+function audioInit() { try { if (!AMB.ctx) AMB.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (AMB.ctx.state === 'suspended') AMB.ctx.resume(); } catch (e) {} }
+function ambientOn() {
+  if (!opts.ambient || FAST || NET.client || !AMB.ctx || AMB.on) return;
+  try {
+    const c = AMB.ctx; AMB.on = true;
+    const g = c.createGain(); g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(0.22, c.currentTime + 3); g.connect(c.destination);
+    const len = c.sampleRate * 4, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 450;
+    const lfo = c.createOscillator(); lfo.frequency.value = 0.07; const lg = c.createGain(); lg.gain.value = 300; lfo.connect(lg); lg.connect(lp.frequency);
+    src.connect(lp); lp.connect(g); src.start(); lfo.start();
+    const chirp = () => {
+      if (!AMB.on) return;
+      const t = c.currentTime, f = 4200 + Math.random() * 400;
+      for (let k = 0; k < 3; k++) { const o = c.createOscillator(), eg = c.createGain(), st = t + k * 0.07; o.frequency.value = f; eg.gain.setValueAtTime(0, st); eg.gain.linearRampToValueAtTime(0.035, st + 0.01); eg.gain.linearRampToValueAtTime(0, st + 0.05); o.connect(eg); eg.connect(g); o.start(st); o.stop(st + 0.06); }
+      AMB.timer = setTimeout(chirp, 500 + Math.random() * 2500);
+    };
+    chirp(); AMB.nodes = [src, lfo]; AMB.gain = g;
+  } catch (e) { AMB.on = false; }
+}
+function ambientOff() {
+  if (!AMB.on) return; AMB.on = false; clearTimeout(AMB.timer);
+  try { const c = AMB.ctx, g = AMB.gain, ns = AMB.nodes; g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(g.gain.value, c.currentTime); g.gain.linearRampToValueAtTime(0, c.currentTime + 2); setTimeout(() => { ns.forEach(n => { try { n.stop(); } catch (e) {} }); try { g.disconnect(); } catch (e) {} }, 2500); } catch (e) {}
+}
+function prime() { audioInit(); try { if (opts.speech && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} }
 function say(text) {
   const g = GID;
   lastSaid = text;
@@ -316,15 +357,18 @@ function renderPick(spec, done) {
 const LIVE = {rt: 0, rid: 0, emit: null};
 function renderLive(spec, emit, rid) {
   LIVE.rt = ++RT; LIVE.rid = rid; LIVE.emit = emit;
-  app.innerHTML = `<div class="scr"><h2>${spec.title}</h2><p class="lead" id="wl-lead"></p><div class="grid" id="wl-grid"></div><div id="wl-agree"></div>
-    <div class="pane chat"><b>Chat de la meute</b><div id="wl-log" class="chatlog"></div><form id="wl-f" class="chatf"><input id="wl-in" maxlength="200" placeholder="Message à la meute" autocomplete="off" aria-label="Message à la meute"><button>Envoyer</button></form></div></div>`;
+  const dead = spec.k === 'dead', who = dead ? 'aux autres morts' : 'à la meute';
+  app.innerHTML = `<div class="scr">${dead ? '<div id="wl-top"></div>' : `<h2>${spec.title}</h2><p class="lead" id="wl-lead"></p><div class="grid" id="wl-grid"></div><div id="wl-agree"></div>`}
+    <div class="pane chat"><b>${dead ? 'Chat des morts' : 'Chat de la meute'}</b><div id="wl-log" class="chatlog"></div><form id="wl-f" class="chatf"><input id="wl-in" maxlength="200" placeholder="Message ${who}" autocomplete="off" aria-label="Message ${who}"><button>Envoyer</button></form></div></div>`;
   window.scrollTo(0, 0);
   const my = LIVE.rt;
   $('#wl-f').onsubmit = e => { e.preventDefault(); const v = $('#wl-in').value.trim(); if (!v || my !== RT) return; emit({msg: v}); $('#wl-in').value = ''; };
   updateLive(spec);
 }
 function updateLive(spec) {
-  if (LIVE.rt !== RT || !$('#wl-grid')) return;
+  if (LIVE.rt !== RT || !$('#wl-log')) return;
+  if (spec.k === 'dead') { const top = $('#wl-top'), op = top.querySelector('details')?.open; top.innerHTML = spec.html; if (op) top.querySelector('details').open = true; return chatLog(spec); }
+  if (!$('#wl-grid')) return;
   const emit = LIVE.emit, byT = {}, nm = id => (spec.items.find(i => i.id === id) || {}).l || '';
   Object.entries(spec.votes).forEach(([n, t]) => (byT[t] = byT[t] || []).push(n));
   $('#wl-lead').innerHTML = spec.lead;
@@ -334,6 +378,9 @@ function updateLive(spec) {
     : spec.agreed != null ? `<p class="lead">Toute la meute est d'accord.</p><button id="wl-ok" class="big" style="width:100%">Confirmer : ${esc(nm(spec.agreed))}</button>`
     : `<p class="night">Touchez un nom : les autres loups voient votre choix en direct. Il faut que toute la meute vise la même victime.</p>`;
   const okb = $('#wl-ok'); if (okb) okb.onclick = () => emit({confirm: spec.agreed});
+  chatLog(spec);
+}
+function chatLog(spec) {
   const log = $('#wl-log');
   log.innerHTML = spec.chat.length ? spec.chat.map(m => `<p><b>${esc(m.n)} :</b> ${esc(m.t)}</p>`).join('') : '<p class="night">Aucun message pour l\'instant.</p>';
   log.scrollTop = log.scrollHeight;
@@ -426,12 +473,12 @@ function remoteShow(pid, spec) { const s = seatOf(pid); if (!s) return; s.cur = 
 function forceAll() { if (S && S.liveForce) S.liveForce(); NET.seats.forEach(s => { if (s.cur && s.cur.res) { const r = s.cur.res; s.cur.res = null; r(null); } }); }
 const lobbyWait = () => ({k: 'html', html: `${icon('lune', 'sym night')}<h2>Tu es dans la partie</h2><p class="lead">Attends que l'hôte distribue les cartes. Garde cette page ouverte et ton écran allumé.</p>`});
 
-function hostOpen(tries = 0) {
+function hostOpen(tries = 0, fixed = null) {
   return needPeer().then(() => new Promise((res, rej) => {
-    const code = genCode(); const peer = new Peer(PFX + code, peerCfg()); let opened = false;
+    const code = fixed || genCode(); const peer = new Peer(PFX + code, peerCfg()); let opened = false;
     const to = setTimeout(() => { if (!opened) { try { peer.destroy(); } catch (e) {} rej(new Error('timeout')); } }, 15000);
     peer.on('open', () => { opened = true; clearTimeout(to); NET.peer = peer; NET.host = true; NET.code = code; res(code); });
-    peer.on('error', e => { if (!opened) { clearTimeout(to); try { peer.destroy(); } catch (x) {} if (e.type === 'unavailable-id' && tries < 5) hostOpen(tries + 1).then(res, rej); else rej(e); } });
+    peer.on('error', e => { if (!opened) { clearTimeout(to); try { peer.destroy(); } catch (x) {} if (e.type === 'unavailable-id' && fixed && tries < 25) setTimeout(() => hostOpen(tries + 1, fixed).then(res, rej), 3000); else if (e.type === 'unavailable-id' && !fixed && tries < 5) hostOpen(tries + 1).then(res, rej); else rej(e); } });
     peer.on('connection', c => { c.on('data', m => hostRecv(c, m)); c.on('close', () => { const s = NET.seats.find(x => x.conn === c); if (s) { s.conn = null; lobbyRefresh(); } }); c.on('error', () => {}); });
     peer.on('disconnected', () => setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500));
   }));
@@ -450,6 +497,8 @@ function hostRecv(c, m) {
       s = {token, name, conn: c, cur: null}; NET.seats.push(s);
     } else { if (s.conn && s.conn !== c) { try { s.conn.close(); } catch (e) {} } s.conn = c; }
     try { c.send({t: 'hello', code: NET.code, name: s.name}); } catch (e) {}
+    const pl = S && S.players.find(p => p.token === token);
+    if (!s.cur && pl) { if (!pl.alive) { lobbyRefresh(); return openDead(pl); } s.cur = {rid: 0, spec: idleSpec(pl), res: null}; }
     sendSeat(s, s.cur ? {t: 'scr', rid: (s.cur.res || s.cur.live) ? s.cur.rid : 0, spec: s.cur.spec} : {t: 'scr', rid: 0, spec: lobbyWait()});
     lobbyRefresh(); return;
   }
@@ -501,7 +550,7 @@ document.addEventListener('visibilitychange', () => { if (NET.client && document
 function clientRecv(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'hello') { NET.joined = true; clientStatus(''); NET.sess.name = m.name; store.set('client', NET.sess); }
-  else if (m.t === 'scr' && m.spec && m.spec.k === 'wolf') renderLive(m.spec, e => { const c = NET.conn; if (c && c.open) try { c.send({t: 'ev', rid: m.rid, e}); } catch (x) {} }, m.rid);
+  else if (m.t === 'scr' && m.spec && (m.spec.k === 'wolf' || m.spec.k === 'dead')) renderLive(m.spec, e => { const c = NET.conn; if (c && c.open) try { c.send({t: 'ev', rid: m.rid, e}); } catch (x) {} }, m.rid);
   else if (m.t === 'upd') { if (LIVE.rid === m.rid) updateLive(m.spec); }
   else if (m.t === 'scr') { const c = NET.conn; screenLocal(m.spec).then(v => { if (m.rid && c && c.open) try { c.send({t: 'res', rid: m.rid, v}); } catch (e) {} }); }
   else if (m.t === 'sub') { sub.textContent = m.text; sub.classList.add('on'); }
@@ -550,6 +599,7 @@ function suggest() {
   c.villageois = Math.max(0, n - used);
   comp = c;
 }
+const availRole = k => !ROLES[k].modes || ROLES[k].modes.includes(opts.mode);
 function problems() {
   if (opts.mode === 'multi') {
     if (!NET.host) return 'Crée d\'abord la partie, puis fais rejoindre les joueurs.';
@@ -563,6 +613,8 @@ function problems() {
   if (new Set(low).size !== low.length) return 'Deux joueurs ont le même prénom : différenciez-les.';
   const t = totalCards();
   if (t !== n) return (t < n ? `Il manque ${n - t} carte${n - t > 1 ? 's' : ''}` : `${t - n} carte${t - n > 1 ? 's' : ''} en trop`) + ` : il faut une carte par joueur (${n}).`;
+  const off = ORDER.find(k => comp[k] && !availRole(k));
+  if (off) return `${rn(off)} : rôle disponible seulement en mode « avec un meneur » ou « un téléphone par joueur ». Retirez-le ou changez de mode.`;
   if (eaters < 1) return 'Il faut au moins un Loup-Garou (simple, Infect Père des Loups ou Grand Méchant Loup).';
   if (wolves >= n / 2) return 'Trop de Loups-Garous : ils doivent être moins de la moitié des joueurs.';
   if (opts.mode === 'multi' && NET.seats.some(s => s.token !== 'host' && !(s.conn && s.conn.open))) return 'Un joueur est déconnecté : attends son retour ou retire-le.';
@@ -587,12 +639,14 @@ function renderJoin(code = '') {
 function renderSetup() {
   GID++; RT++; S = null; MODE = opts.mode; sub.classList.remove('on'); $('#mbtn').classList.remove('on');
   const multi = opts.mode === 'multi';
+  const resumable = savedGame();
   const sess = store.get('client', null), recent = sess && sess.name && Date.now() - (sess.t || 0) < 6 * 3600e3;
   app.innerHTML = `
   <section class="hero">${SCENE}<div class="hero-t"><h1>Loup-garou</h1><p>Le téléphone fait le narrateur. Choisissez votre façon de jouer, la voix vous guide.</p></div></section>
   <section class="pane"><h2>Mode de jeu</h2><div class="modes">${MODES.map(m => `<button class="mode ${opts.mode === m.id ? 'sel' : ''}" data-m="${m.id}">${m.n}<small>${m.d}</small></button>`).join('')}</div>
     <button id="join" class="ghost" style="width:100%;margin-top:10px">Rejoindre la partie d'un ami</button>
     ${recent ? `<button id="rejoin" class="ghost" style="width:100%;margin-top:8px">Revenir dans la partie ${esc(sess.code)}</button>` : ''}</section>
+  ${resumable ? `<section class="pane resume"><h2>Partie en cours</h2><p class="lead">${esc(MODES.find(m => m.id === resumable.mode)?.n || '')} · ${resumable.S.players.length} joueurs · ${resumable.phase === 'deal' ? 'distribution des cartes' : resumable.phase === 'day' ? `jour ${resumable.S.night}` : resumable.phase === 'ange' ? 'premier vote' : resumable.phase === 'morning' ? `matin ${resumable.S.night}` : `nuit ${resumable.S.night + 1}`}</p><p class="night" style="font-size:14px">La phase en cours reprend depuis son début.</p><button id="resume" class="big">Reprendre la partie</button><button id="drop" class="ghost" style="width:100%;margin-top:8px">Abandonner cette partie</button></section>` : ''}
   ${multi ? `<section class="pane" id="lobby"></section>` : `<section class="pane"><h2>Joueurs <small id="pc" class="night"></small></h2>
     <p class="night" style="font-size:15px">Entrez les joueurs <b>dans l'ordre où ils sont assis</b>, en tournant dans le sens des aiguilles d'une montre. La flèche ← avance un joueur d'une place.</p>
     <form id="addf"><input id="pname" placeholder="Prénom du joueur" maxlength="18" autocomplete="off" enterkeyhint="done" aria-label="Prénom du joueur"><button>Ajouter</button></form>
@@ -605,15 +659,20 @@ function renderSetup() {
     <label class="opt"><span>Élire un Maire (sa voix compte double)</span><input type="checkbox" id="o-cap" ${opts.captain ? 'checked' : ''}></label>
     <label class="opt"><span>Durée du débat</span><select id="o-deb">${[2,3,4,5,6,8,10,0].map(m => `<option value="${m}" ${opts.debate == m ? 'selected' : ''}>${m ? m + ' minutes' : 'Illimitée'}</option>`).join('')}</select></label>
     <label class="opt"><span>Voix du narrateur</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
+    <label class="opt"><span>Ambiance sonore la nuit (vent, grillons)</span><input type="checkbox" id="o-amb" ${opts.ambient ? 'checked' : ''}></label>
     <label class="opt"><span>Voix</span><select id="o-voice" style="max-width:60%"></select></label>
     <label class="opt"><span>Vitesse</span><input type="range" id="o-rate" min="0.7" max="1.3" step="0.05" value="${opts.rate}"></label>
     <button id="o-test" class="ghost" style="width:100%">Tester la voix</button></section>
   <section class="pane rules"><h2 style="color:var(--ink)">Comment ça se joue</h2>${RULES[opts.mode]}
-    <p>Si la page est rechargée, la partie en cours est perdue. Gardez l'écran allumé.</p></section>
+    <p>Si la page se recharge, la partie est sauvegardée : touchez « Reprendre la partie », la phase en cours recommence depuis son début. Gardez l'écran allumé.</p>
+    <p><b>Installer le jeu :</b> sur iPhone, Safari → bouton Partager → « Sur l'écran d'accueil ». Sur Android, Chrome → menu ⋮ → « Installer l'application ». Une fois ouvert deux fois avec internet, les modes à un seul téléphone marchent hors connexion (pas le mode « un téléphone par joueur »).</p></section>
   <div class="go"><p id="err"></p><button id="start" class="big">Distribuer les cartes</button></div>`;
 
   app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { opts.mode = b.dataset.m; save(); renderSetup(); });
   $('#join').onclick = () => renderJoin();
+  if (resumable) { $('#resume').onclick = () => { prime(); resumeGame(resumable); }; $('#drop').onclick = () => { clearSave(); renderSetup(); }; }
+  const sc = store.get('scores', null);
+  if (sc && sc.games) { const el = document.createElement('section'); el.className = 'pane'; el.innerHTML = `<h2>Scores de la soirée</h2>${scoresHTML(sc)}<button id="screset" class="ghost" style="width:100%">Remettre les scores à zéro</button>`; app.querySelector('.rules').before(el); $('#screset').onclick = () => { if ($('#screset').dataset.sure) { store.set('scores', null); renderSetup(); } else { $('#screset').dataset.sure = 1; $('#screset').textContent = 'Toucher encore pour confirmer'; } }; }
   if (recent) $('#rejoin').onclick = () => { prime(); clientStart(sess.code, sess.name); };
 
   const seatList = (arr, label, reorder, remove) => arr.map((n, i) => `<li>${i ? `<button data-u="${i}" aria-label="Avancer ${esc(label(n))}">←</button>` : ''}<span>${i + 1}. ${esc(label(n))}</span>${remove(n) ? `<button data-i="${i}" aria-label="Retirer ${esc(label(n))}">×</button>` : ''}</li>`).join('');
@@ -659,9 +718,9 @@ function renderSetup() {
     $('#slist').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; [NET.seats[i - 1], NET.seats[i]] = [NET.seats[i], NET.seats[i - 1]]; drawLobby(); });
   };
   lobbyRefresh = () => { if (!S && $('#lobby')) { drawLobby(); drawRoles(); } };
-  const roleRow = k => { const r = ROLES[k], v = comp[k] || 0;
-    return `<div class="role" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${TEAM[r.team]}</small></summary><p>${esc(r.d)}</p></details>
-      <div class="cnt"><button data-k="${k}" data-d="-1" aria-label="Retirer ${esc(r.n)}" ${v ? '' : 'disabled'}>−</button><b style="color:var(--ink)">${v}</b><button data-k="${k}" data-d="1" aria-label="Ajouter ${esc(r.n)}" ${v >= r.max ? 'disabled' : ''}>+</button></div></div>`; };
+  const roleRow = k => { const r = ROLES[k], v = comp[k] || 0, av = availRole(k);
+    return `<div class="role ${av ? '' : 'off'}" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${av ? TEAM[r.team] : 'Seulement avec un meneur ou un téléphone par joueur'}</small></summary><p>${esc(r.d)}</p></details>
+      <div class="cnt"><button data-k="${k}" data-d="-1" aria-label="Retirer ${esc(r.n)}" ${v ? '' : 'disabled'}>−</button><b style="color:var(--ink)">${v}</b><button data-k="${k}" data-d="1" aria-label="Ajouter ${esc(r.n)}" ${v >= r.max || !av ? 'disabled' : ''}>+</button></div></div>`; };
   const drawRoles = () => {
     const open = [...app.querySelectorAll('.role details[open]')].map(d => d.closest('.role').querySelector('[data-k]').dataset.k);
     $('#r-base').innerHTML = BASE.map(roleRow).join('');
@@ -678,6 +737,7 @@ function renderSetup() {
   $('#o-cap').onchange = e => { opts.captain = e.target.checked; save(); };
   $('#o-deb').onchange = e => { opts.debate = +e.target.value; save(); };
   $('#o-sp').onchange = e => { opts.speech = e.target.checked; save(); };
+  $('#o-amb').onchange = e => { opts.ambient = e.target.checked; save(); };
   $('#o-rate').oninput = e => { opts.rate = +e.target.value; save(); };
   const vs = $('#o-voice'); fillVoices(vs); vs.onchange = () => { opts.voice = vs.value; save(); };
   $('#o-test').onclick = () => { prime(); say('La nuit tombe sur le village. Tout le monde ferme les yeux.').then(() => sub.classList.remove('on')); };
@@ -720,6 +780,27 @@ let wakeLock = null;
 async function lockScreen() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if ((S || NET.client) && document.visibilityState === 'visible') lockScreen(); });
 
+const SAVE = 'save';
+function checkpoint(phase) {
+  if (!S) return;
+  try { store.set(SAVE, {t: Date.now(), mode: MODE, phase, S: {...S, inPlay: [...S.inPlay], liveForce: null, tonight: null}, code: NET.host ? NET.code : null,
+    seats: MODE === 'multi' ? NET.seats.map(x => ({token: x.token, name: x.name})) : null, hostPid: HOST.pid}); } catch (e) {}
+}
+const clearSave = () => store.set(SAVE, null);
+function savedGame() { const sv = store.get(SAVE, null); return sv && sv.S && Date.now() - (sv.t || 0) < 24 * 3600e3 ? sv : null; }
+async function resumeGame(sv) {
+  GID++; MODE = sv.mode; opts.mode = sv.mode; save();
+  S = {...sv.S, inPlay: new Set(sv.S.inPlay), liveForce: null};
+  HOST.pid = sv.hostPid ?? null;
+  $('#mbtn').classList.add('on'); lockScreen();
+  if (MODE === 'multi') {
+    NET.seats = (sv.seats || []).map(x => ({token: x.token, name: x.name, conn: null, cur: null}));
+    RT++; app.innerHTML = `<div class="scr">${icon('lune', 'sym night')}<h2>Reprise de la partie ${esc(sv.code || '')}…</h2><p class="lead">Les téléphones des joueurs se reconnectent tout seuls s'ils ont gardé la page ouverte. Sinon, ils touchent « Revenir dans la partie ».</p></div>`;
+    try { if (!NET.host || NET.code !== sv.code) await hostOpen(0, sv.code); }
+    catch (e) { app.innerHTML = `<div class="scr"><h2>Impossible de rouvrir la partie</h2><p class="lead">Vérifie ta connexion internet, puis réessaie.</p><button id="rt" class="big">Réessayer</button><button id="rb" class="ghost">Retour</button></div>`; $('#rt').onclick = () => resumeGame(sv); $('#rb').onclick = () => renderSetup(); return; }
+  }
+  try { if (sv.phase === 'deal') { await distribute(); await loop('start'); } else await loop(sv.phase); } catch (e) { console.error(e); }
+}
 async function startGame() {
   GID++; MODE = opts.mode;
   const roster = MODE === 'multi' ? (syncHostSeat(), NET.seats.map(s => ({name: s.name, token: s.token}))) : names.map(n => ({name: n}));
@@ -730,13 +811,14 @@ async function startGame() {
     players: roster.map((r, i) => ({id: i, name: r.name, token: r.token, role: cards[i], start: cards[i], alive: true, charmed: false, lives: 2, idiot: false})),
     inPlay: new Set(ORDER.filter(k => comp[k])), lovers: null, mayor: null, mayorElected: false,
     potion: {life: true, death: true}, salvLast: null, crow: null, powersLost: false, night: 0, log: [], notes: {}, phase: 'day', tk: 0,
-    robbed: null, model: null, foxPower: true, infectUsed: false, wolfDied: false, rust: null, firstVote: false, angeWon: null
+    robbed: null, model: null, foxPower: true, infectUsed: false, wolfDied: false, rust: null, firstVote: false, angeWon: null, judgeUsed: false, deadChat: [], wolfChat: []
   };
   HOST.pid = MODE === 'multi' ? (S.players.find(p => p.token === 'host')?.id ?? null) : null;
   NET.seats.forEach(s => s.cur = null);
   $('#mbtn').classList.add('on');
   lockScreen();
-  try { await distribute(); await loop(); } catch (e) { console.error(e); }
+  checkpoint('deal');
+  try { await distribute(); await loop('start'); } catch (e) { console.error(e); }
 }
 
 async function distribute() {
@@ -788,8 +870,19 @@ function idleSpec(p) {
     : `<h2>Le village</h2>${villageHTML()}`;
   return {k: 'html', html: top + `<details class="pane" style="text-align:left"><summary><b>Ma carte et ce que je sais</b></summary>${knowHTML(p)}</details>`};
 }
+function deadSpec(p) {
+  return {k: 'dead', html: `<h2>Tu es mort</h2><p class="lead">Discute avec les autres morts : les vivants ne voient pas ce chat.</p>${villageHTML()}<details class="pane" style="text-align:left"><summary><b>Ma carte</b></summary>${knowHTML(p)}</details>`, chat: (S.deadChat || []).slice(-40)};
+}
+function openDead(p) {
+  liveOpen(p.id, deadSpec(p), e => {
+    if (!S || !e || typeof e.msg !== 'string' || !e.msg.trim()) return;
+    const ch = S.deadChat = S.deadChat || []; ch.push({n: p.name, t: e.msg.trim().slice(0, 200)}); if (ch.length > 100) ch.shift();
+    S.players.filter(x => !x.alive).forEach(x => liveUpd(x.id, deadSpec(x)));
+  });
+}
 function showIdle(p) {
   if (MODE !== 'multi' || !S) return;
+  if (!p.alive) return openDead(p);
   const ns = S.notes[p.id];
   if (ns && ns.length) {
     const g = GID;
@@ -817,8 +910,40 @@ function publiclyGone(role, power) {
   const h = S.players.filter(p => p.role === role);
   return h.length > 0 && h.every(p => !p.alive);
 }
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const closeEyes = () => MODE === 'multi' ? 'Baissez la tête sur votre téléphone.' : 'Tout le monde ferme les yeux.';
+const LINES = {
+  night1: () => pickOne(['La nuit tombe sur le village.', 'Le soleil disparaît derrière les collines. La première nuit commence.', 'Les volets se ferment, les bougies s\'éteignent : la nuit tombe sur le village.']),
+  night: o => pickOne([`La ${o} nuit tombe.`, `La ${o} nuit enveloppe le village.`, `La lune se lève pour la ${o} fois.`, `Un hurlement au loin : la ${o} nuit commence.`]),
+  day: () => pickOne(['Le jour se lève sur le village. Tout le monde ouvre les yeux.', 'Le coq chante, le village se réveille. Ouvrez les yeux.', 'L\'aube éclaire les toits du village. Tout le monde ouvre les yeux.']),
+  nodeath: () => pickOne(['Bonne nouvelle : personne n\'est mort cette nuit.', 'Miracle : tout le monde est encore là ce matin.', 'Les loups sont rentrés bredouilles : personne n\'est mort cette nuit.']),
+  dead: n => pickOne([`${n} ne se réveillera pas.`, `Au petit matin, on retrouve ${n} sans vie.`, `La maison de ${n} est restée silencieuse ce matin : ${n} est mort.`]),
+  wolvesSleep: () => pickOne(['Les Loups-Garous se rendorment.', 'Repus, les Loups-Garous retournent dans l\'ombre.', 'Les Loups-Garous se rendorment, les babines rougies.']),
+  dusk: () => pickOne(['Le village se couche, la nuit approche.', 'Le soleil décline. Chacun rentre chez soi et verrouille sa porte.', 'La journée s\'achève, et la peur revient avec la nuit.']),
+  debate: () => pickOne(['Place au débat.', 'Que le débat commence !', 'Qui ment ? Qui dit vrai ? Le débat est ouvert.'])
+};
+// Rappel très bref du pouvoir, la première fois que la voix appelle le rôle (rien pour les loups ni la Petite Fille).
+const REMIND = {
+  voleur: "Tu peux échanger ta carte avec celle d'un autre joueur.",
+  chienloup: 'Choisis ton camp : le village ou les loups.',
+  enfant: 'Choisis ton modèle : s\'il meurt, tu deviens Loup-Garou.',
+  cupidon: "Désigne deux amoureux : si l'un meurt, l'autre meurt de chagrin.",
+  lovers: "Si l'un de vous meurt, l'autre le suit.",
+  soeur: 'Vous êtes du même camp.', frere: 'Vous êtes du même camp.',
+  salvateur: 'Choisis un joueur à protéger des loups cette nuit.',
+  voyante: 'Choisis un joueur dont tu veux voir la carte.',
+  renard: 'Désigne un joueur : tu sauras si un loup se cache parmi lui et ses deux voisins.',
+  gml: 'Tant qu\'aucun loup n\'est mort, tu dévores une seconde victime.',
+  loupblanc: 'Une nuit sur deux, tu peux éliminer un Loup-Garou.',
+  sorciere: 'Tu vas voir la victime de cette nuit : tu peux la sauver, ou empoisonner quelqu\'un.',
+  flute: 'Charme deux joueurs.',
+  charmes: 'Vous avez été charmés par le Joueur de flûte.',
+  corbeau: 'Désigne un joueur : il aura deux voix de plus contre lui demain.'
+};
 async function turn(role, {call, sleep, act, power = true, phone = true, who = null, active = true, info = false}) {
   if (publiclyGone(role, power)) return;
+  S.reminded = S.reminded || {};
+  if (REMIND[role] && !S.reminded[role] && !(MODE === 'multi' && (!phone || info))) { S.reminded[role] = 1; call += ' ' + REMIND[role]; }
   if (MODE === 'multi') { if (!phone || info) return; return mturn(role, {call, sleep, act, power, who, active}); }
   if (MODE === 'meneur') {
     await say(call);
@@ -981,12 +1106,12 @@ async function wolvesAct(N) {
 /* ----- Nuit (modes au centre et multi) ----- */
 const newNight = () => ({attacks: [], protect: null, saved: null, poison: null, infect: null, swap: null});
 async function night() {
-  S.night++; S.phase = 'night';
+  S.night++; S.phase = 'night'; ambientOn();
   const N = S.tonight = newNight();
   const n1 = S.night === 1, odd = S.night % 2 === 1;
   S.crow = null;
   idleAll();
-  await say(n1 ? (MODE === 'multi' ? 'La nuit tombe sur le village. Baissez la tête sur votre téléphone.' : 'La nuit tombe sur le village. Tout le monde ferme les yeux.') : `La ${ORD[S.night] || S.night + 'ième'} nuit tombe. ${MODE === 'multi' ? 'Baissez la tête sur votre téléphone.' : 'Tout le monde ferme les yeux.'}`);
+  await say(`${n1 ? LINES.night1() : LINES.night(ORD[S.night] || S.night + 'ième')} ${closeEyes()}`);
   await wait(2500);
   const has = k => S.inPlay.has(k);
   const call = r => MODE === 'meneur' ? `${r}, ouvre les yeux.` : `${r}, ouvre les yeux et prends le téléphone.`;
@@ -1010,8 +1135,8 @@ async function night() {
   if (has('voyante')) await turn('voyante', {call: callM('Voyante'), sleep: 'Voyante, rendors-toi.', act: p => A.voyante(p)});
   if (has('renard')) await turn('renard', {call: callM('Renard'), sleep: 'Renard, rendors-toi.', active: S.foxPower, act: p => A.renard(p)});
   await turn('loup', {
-    call: MODE === 'multi' ? 'Loups-Garous, choisissez votre victime sur votre téléphone.' : MODE === 'meneur' ? (n1 ? 'Loups-Garous, ouvrez les yeux et reconnaissez-vous. Désignez votre victime au meneur.' : 'Loups-Garous, ouvrez les yeux et désignez votre victime au meneur.') : n1 ? "Loups-Garous, ouvrez les yeux et reconnaissez-vous. Mettez-vous d'accord en silence sur une victime, puis l'un de vous prend le téléphone." : "Loups-Garous, ouvrez les yeux. Choisissez votre victime en silence, puis l'un de vous prend le téléphone.",
-    sleep: 'Les Loups-Garous se rendorment.', power: false, who: () => alive().find(isWolf), act: () => wolvesAct(N)
+    call: MODE === 'multi' ? 'Loups-Garous, choisissez votre victime sur votre téléphone.' : MODE === 'meneur' ? (n1 ? 'Loups-Garous, ouvrez les yeux et reconnaissez-vous. Désignez votre victime au meneur.' : 'Loups-Garous, ouvrez les yeux et désignez votre victime au meneur.') : n1 ? "Loups-Garous, ouvrez les yeux et reconnaissez-vous. Mettez-vous d'accord en silence sur une victime, puis l'un de vous prend le téléphone." : pickOne(['Loups-Garous, ouvrez les yeux.', 'Un hurlement déchire la nuit. Loups-Garous, ouvrez les yeux.', 'La meute s\'éveille. Loups-Garous, ouvrez les yeux.']) + " Choisissez votre victime en silence, puis l'un de vous prend le téléphone.",
+    sleep: LINES.wolvesSleep(), power: false, who: () => alive().find(isWolf), act: () => wolvesAct(N)
   });
   if (has('infect')) await turn('infecte', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Père des Loups vient de te toucher l'épaule, ouvre les yeux et prends le téléphone.", sleep: 'Joueur infecté, rendors-toi.', power: false, info: true,
     who: () => N.infect != null ? P(N.infect) : null,
@@ -1029,7 +1154,7 @@ async function night() {
 
 /* ----- Nuit en tour de table ----- */
 async function tableNight() {
-  S.night++; S.phase = 'night';
+  S.night++; S.phase = 'night'; ambientOn();
   const N = S.tonight = newNight();
   const n1 = S.night === 1, odd = S.night % 2 === 1;
   S.crow = null;
@@ -1037,7 +1162,7 @@ async function tableNight() {
   const W = new Set(alive().filter(isWolf).map(p => p.id));
   const r0 = Object.fromEntries(order.map(p => [p.id, p.role]));
   N.wvotes = []; N.infectIntent = false;
-  await say(`${n1 ? 'La nuit tombe sur le village.' : `La ${ORD[S.night] || S.night + 'ième'} nuit tombe.`} Tout le monde ferme les yeux, sauf ${order[0].name}, qui prend le téléphone. Il va faire deux fois le tour de la table.`);
+  await say(`${n1 ? LINES.night1() : LINES.night(ORD[S.night] || S.night + 'ième')} Tout le monde ferme les yeux, sauf ${order[0].name}, qui prend le téléphone. Il va faire deux fois le tour de la table.`);
   const hand = async (p, r) => ui(`<div class="scr">${icon('lune', 'sym night')}<p class="lead">${r === 1 ? 'Premier' : 'Second'} tour · donne le téléphone à</p><h1>${esc(p.name)}</h1><p class="night">Touche son épaule. Lui seul ouvre les yeux.</p><button data-a="go" class="big">Je suis ${esc(p.name)}</button></div>`);
   const can = p => !(S.powersLost && ROLES[p.role].team === 'village');
   for (const p of order) {
@@ -1102,7 +1227,7 @@ function resolveNight(N) {
 
 /* ---------- Morts ---------- */
 const DEATH = {
-  nuit: n => `${n} ne se réveillera pas.`, sorciere: n => `${n} ne se réveillera pas.`,
+  nuit: n => LINES.dead(n), sorciere: n => LINES.dead(n),
   rouille: n => `${n} est mort du tétanos : l'épée rouillée du Chevalier a fait son œuvre.`,
   vote: n => `Le village a éliminé ${n}.`, bouc: n => `Égalité : le Bouc émissaire, ${n}, est sacrifié.`,
   chasseur: n => `Le Chasseur abat ${n}.`, chagrin: n => `Fou de chagrin, ${n} rejoint son amour dans la mort.`
@@ -1202,7 +1327,9 @@ async function phoneVote(title, cand, {weights = true} = {}) {
 
 async function electMayor() {
   if (!opts.captain || S.mayorElected) return;
-  S.mayorElected = true;
+  await electMayor2(); S.mayorElected = true;
+}
+async function electMayor2() {
   if (MODE === 'multi') {
     await say('Le village doit d\'abord élire son Maire. Sa voix comptera double. Discutez, puis votez sur votre téléphone.');
     const top = await phoneVote('Qui élis-tu Maire ?', alive().map(x => x.id), {weights: false});
@@ -1215,9 +1342,11 @@ async function electMayor() {
   if (id != null) { S.mayor = id; await say(`${P(id).name} est élu Maire.`); }
 }
 
-async function loop() {
+async function loop(from = 'start') {
   let w;
-  if (S.inPlay.has('ange')) {
+  if (from === 'start' && S.inPlay.has('ange')) from = 'ange';
+  if (from === 'ange') {
+    checkpoint('ange');
     S.phase = 'day'; idleAll();
     await say('Le village se réunit pour la première fois. Un Ange se cache parmi vous : la partie commence par un vote.');
     await electMayor();
@@ -1225,15 +1354,22 @@ async function loop() {
     await debate(); const r = await vote(); if (r.length) await kill(r);
     S.firstVote = false;
     w = winner(); if (w) return end(w);
-    await say('Le village se couche, la nuit approche.'); await wait(1500);
+    await say(LINES.dusk()); await wait(1500);
+    from = 'night';
   }
   while (true) {
-    const deaths = MODE === 'table' ? await tableNight() : await night();
-    S.phase = 'day';
-    await say('Le jour se lève sur le village. Tout le monde ouvre les yeux.');
-    if (!deaths.length) await say('Bonne nouvelle : personne n\'est mort cette nuit.');
-    else await kill(deaths);
-    w = winner(); if (w) return end(w);
+    if (from !== 'day') {
+      let deaths;
+      if (from === 'morning') deaths = S.pending || [];
+      else { checkpoint('night'); deaths = MODE === 'table' ? await tableNight() : await night(); S.pending = deaths; checkpoint('morning'); }
+      S.phase = 'day'; ambientOff();
+      await say(LINES.day());
+      if (!deaths.length) await say(LINES.nodeath());
+      else await kill(deaths);
+      w = winner(); if (w) return end(w);
+      checkpoint('day');
+    }
+    from = 'night'; S.phase = 'day';
     idleAll();
     const bear = alive().find(p => p.role === 'montreur');
     if (bear && !S.powersLost) {
@@ -1247,14 +1383,60 @@ async function loop() {
     const r = await vote();
     if (r.length) await kill(r);
     w = winner(); if (w) return end(w);
-    await say('Le village se couche, la nuit approche.');
+    if (await judgeAsk()) {
+      await say('Le Juge bègue a demandé un second vote ! Votez à nouveau, tout de suite.');
+      const r2 = await vote(); if (r2.length) await kill(r2);
+      w = winner(); if (w) return end(w);
+    }
+    await say(LINES.dusk());
     await wait(1500);
   }
 }
 
+// Juge bègue : une fois dans la partie, second vote juste après le premier.
+async function judgeAsk() {
+  if (!S.inPlay.has('juge') || S.judgeUsed || publiclyGone('juge', true)) return false;
+  const j = alive().find(p => p.role === 'juge');
+  if (MODE === 'multi') {
+    const g = GID;
+    alive().forEach(p => { if (p !== j) ask(p.id, {k: 'html', html: `<h2>Un instant…</h2><p class="lead">Touche OK, comme tout le monde.</p>`, btns: [{a: 'ok', l: 'OK'}]}).then(() => { if (g === GID && S) show(p.id, idleSpec(p)); }); });
+    if (!j) { await wait(rnd(3000, 6000)); idleAll(); return false; }
+    const r = await askBtns(j.id, `${icon('juge', 'sym')}<h2>Juge bègue</h2><p class="lead">Veux-tu provoquer un second vote maintenant ? Tu ne peux le faire qu'une fois dans la partie, et personne ne saura que c'est toi.</p>`, [{a: 'yes', l: 'Oui, second vote', c: 'moon'}, {a: 'no', l: 'Non', c: 'big'}]);
+    idleAll();
+    if (r === 'yes') { S.judgeUsed = true; S.log.push(`Le Juge bègue (${j.name}) provoque un second vote.`); return true; }
+    return false;
+  }
+  if (MODE === 'meneur' && j) {
+    const r = await ui(`<div class="scr">${icon('juge', 'sym')}<h2>Juge bègue : ${esc(j.name)}</h2><p class="lead">A-t-il fait son signe pour demander un second vote ?</p><div class="row" style="flex-direction:column"><button data-a="yes" class="moon">Oui, second vote</button><button data-a="no" class="big">Non</button></div></div>`);
+    if (r === 'yes') { S.judgeUsed = true; S.log.push(`Le Juge bègue (${j.name}) provoque un second vote.`); return true; }
+  }
+  return false;
+}
+
+// Servante dévouée : avant la révélation, elle peut prendre la place du joueur éliminé.
+async function servanteAsk(victim) {
+  if (!S.inPlay.has('servante') || publiclyGone('servante', true)) return null;
+  const sv = alive().find(p => p.role === 'servante');
+  const okSv = sv && sv !== victim && !(S.lovers && S.lovers.includes(sv.id));
+  const q = `Avant que la carte de ${esc(victim.name)} soit révélée : la Servante dévouée veut-elle se dévouer et prendre sa carte ?`;
+  if (MODE === 'multi') {
+    const g = GID;
+    alive().forEach(p => { if (!(okSv && p === sv)) ask(p.id, {k: 'html', html: `<h2>Un instant…</h2><p class="lead">Touche OK, comme tout le monde.</p>`, btns: [{a: 'ok', l: 'OK'}]}).then(() => { if (g === GID && S) show(p.id, idleSpec(p)); }); });
+    await say(`Avant de révéler la carte de ${victim.name}, la Servante dévouée peut se dévouer.`);
+    if (!okSv) { await wait(rnd(3000, 6000)); return null; }
+    const r = await askBtns(sv.id, `${icon('servante', 'sym')}<h2>Servante dévouée</h2><p class="lead">${q} Tu prendras son rôle sans le connaître à l'avance, et tout le monde saura que tu étais la Servante.</p>`, [{a: 'yes', l: `Me dévouer pour ${esc(victim.name)}`, c: 'moon'}, {a: 'no', l: 'Non', c: 'big'}]);
+    return r === 'yes' ? sv : null;
+  }
+  await say(`Avant de révéler la carte de ${victim.name} : Servante dévouée, si tu veux te dévouer, lève la main maintenant.`);
+  const r = await ui(`<div class="scr">${icon('servante', 'sym')}<h2>Servante dévouée</h2><p class="lead">${q}${MODE === 'meneur' && sv ? ` (C'est ${esc(sv.name)}.)` : ''}</p><div class="row" style="flex-direction:column"><button data-a="yes" class="moon">Elle se dévoue</button><button data-a="no" class="big">Personne ne se dévoue</button></div></div>`);
+  if (r !== 'yes') return null;
+  if (!okSv) { await ok(`<h2>Impossible</h2><p class="lead">${sv && S.lovers && S.lovers.includes(sv.id) ? 'La Servante est amoureuse : elle ne peut pas se dévouer.' : 'La Servante ne peut pas se dévouer.'}</p>`, 'Continuer'); return null; }
+  return sv;
+}
+
 async function debate() {
   const unl = !opts.debate;
-  await say(unl ? 'Place au débat, sans limite de temps. Quand vous êtes prêts, passez au vote.' : `Place au débat. Vous avez ${opts.debate} minutes pour démasquer les Loups-Garous.`);
+  await say(unl ? 'Place au débat, sans limite de temps. Quand vous êtes prêts, passez au vote.' : `${LINES.debate()} Vous avez ${opts.debate} minutes pour démasquer les Loups-Garous.`);
   let left = opts.debate * 60;
   const g = GID;
   const pushTimer = () => { if (MODE === 'multi') S.players.forEach(p => { if (p.id !== HOST.pid) show(p.id, {k: 'html', html: `<h2>Débat</h2>${unl ? '<p class="lead">Temps libre : l\'hôte lancera le vote.</p>' : `<div class="timer" data-cd="${left}"></div>`}${villageHTML()}<details class="pane" style="text-align:left"><summary><b>Ma carte et ce que je sais</b></summary>${knowHTML(p)}</details>`}); }); };
@@ -1285,6 +1467,15 @@ async function vote() {
   }
   if (chosen != null) {
     const p = P(chosen);
+    const sv = await servanteAsk(p);
+    if (sv) {
+      const taken = p.role; sv.role = taken; p.role = 'servante';
+      S.log.push(`La Servante dévouée (${sv.name}) prend la place de ${p.name} et devient ${rn(taken)}.`);
+      note(sv, `Tu t'es dévouée : tu as repris la carte de ${p.name}. Tu es désormais ${rn(taken)}.`);
+      await say(`La Servante dévouée se dévoue pour ${p.name} ! Elle reprend sa carte en secret.`);
+      if (MODE !== 'multi') await ok(`<p class="lead">${MODE === 'meneur' ? `Meneur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p><details class="pane"><summary><b>Voir la nouvelle carte</b></summary>${cardHTML(taken)}</details>`, 'Cacher la carte');
+      return [{id: p.id, cause: 'vote'}];
+    }
     if (p.role === 'idiot' && !p.idiot && !S.powersLost) {
       p.idiot = true; S.log.push(`${p.name} est l'Idiot du village, gracié.`);
       say(`${p.name} retourne sa carte : c'est l'Idiot du village ! Le village l'épargne, mais il ne votera plus.`);
@@ -1308,8 +1499,20 @@ async function vote() {
   return [];
 }
 
+function recordScores(won) {
+  const sc = store.get('scores', {games: 0, p: {}});
+  sc.games++;
+  S.players.forEach(p => { const e = sc.p[p.name] = sc.p[p.name] || {g: 0, w: 0, r: {}}; e.g++; if (won(p)) e.w++; e.r[p.role] = (e.r[p.role] || 0) + 1; });
+  store.set('scores', sc); return sc;
+}
+function scoresHTML(sc) {
+  const rows = Object.entries(sc.p).sort((a, b) => b[1].w - a[1].w || b[1].w / b[1].g - a[1].w / a[1].g || a[0].localeCompare(b[0]));
+  if (!rows.length) return '<p class="night">Aucune partie terminée pour l\'instant.</p>';
+  return `<p class="night">${sc.games} partie${sc.games > 1 ? 's' : ''} jouée${sc.games > 1 ? 's' : ''}.</p><ol class="scores">${rows.map(([n, e]) => `<li><span>${esc(n)}</span><span><b>${e.w}</b> victoire${e.w > 1 ? 's' : ''} / ${e.g}</span><small>${esc(Object.entries(e.r).sort((a, b) => b[1] - a[1]).map(([r, c]) => rn(r) + (c > 1 ? ' ×' + c : '')).join(', '))}</small></li>`).join('')}</ol>`;
+}
 const TITLES = {loup: 'Victoire des loups', village: 'Victoire du village', flute: 'Le flûtiste triomphe', lovers: 'Victoire des amoureux', blanc: 'Victoire du Loup Blanc', ange: "Victoire de l'Ange", none: 'Personne ne gagne'};
 async function end(w) {
+  ambientOff();
   await say(w.t);
   const inCouple = p => mixedCouple() && S.lovers.includes(p.id);
   const won = p => w.w === 'village' ? camp(p) === 'village' && p.role !== 'ange' && !inCouple(p)
@@ -1320,17 +1523,18 @@ async function end(w) {
   const body = `<h1 class="win" style="text-align:center">${TITLES[w.w]}</h1>
     <p class="lead" style="text-align:center">${esc(w.t)}</p>
     <ul class="vil end">${S.players.map(p => `<li class="${p.alive ? '' : 'dead'}" style="border-left:5px solid ${ROLES[p.role].c}">${esc(p.name)}${won(p) ? ' ✓' : ''}<small>${esc(rn(p.role))}${extra(p) ? ' · ' + esc(extra(p)) : ''}</small></li>`).join('')}</ul>
-    <details class="pane" style="text-align:left"><summary><b>Ce qui s'est passé</b></summary><ul class="rules">${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>`;
+    <details class="pane" style="text-align:left"><summary><b>Ce qui s'est passé</b></summary><ul class="rules">${S.log.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>
+    <details class="pane" style="text-align:left" open><summary><b>Scores de la soirée</b></summary>${scoresHTML(recordScores(won))}</details>`;
   if (MODE === 'multi') S.players.forEach(p => { if (p.id !== HOST.pid) show(p.id, {k: 'html', html: body + `<p class="lead" style="text-align:center">L'hôte peut relancer une partie.</p>`}); });
   RT++;
   app.innerHTML = `<div class="scr" style="text-align:left">${body}<div class="row"><button data-a="again" class="big">Rejouer avec les mêmes</button><button data-a="setup" class="ghost">Modifier joueurs et cartes</button></div></div>`;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); clearSave();
   app.querySelector('[data-a=again]').onclick = () => { if (problems()) return backToLobby(); prime(); startGame(); };
   app.querySelector('[data-a=setup]').onclick = () => { backToLobby(); };
   $('#mbtn').classList.remove('on');
   try { wakeLock?.release(); } catch (e) {}
 }
-function backToLobby() { S = null; if (NET.host) { NET.seats.forEach(s => { s.cur = null; sendSeat(s, {t: 'scr', rid: 0, spec: lobbyWait()}); }); } renderSetup(); }
+function backToLobby() { ambientOff(); clearSave(); S = null; if (NET.host) { NET.seats.forEach(s => { s.cur = null; sendSeat(s, {t: 'scr', rid: 0, spec: lobbyWait()}); }); } renderSetup(); }
 
 /* ---------- Menu ---------- */
 $('#mbtn').onclick = () => {
@@ -1358,6 +1562,7 @@ $('#m-yes').onclick = () => {
   backToLobby();
 };
 
+try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
 const boot = d => {
   if (d && d.names) { names = d.names; comp = d.comp || comp; opts = Object.assign(opts, d.opts || {}); }
   const m = location.hash.match(/^#rejoindre-([A-Za-z0-9]{5})$/);

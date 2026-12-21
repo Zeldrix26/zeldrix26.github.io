@@ -1,0 +1,17 @@
+{
+  "name": "Loup-garou",
+  "short_name": "Loup-garou",
+  "description": "Le loup-garou avec narrateur vocal, pour un ou plusieurs téléphones.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#160f24",
+  "theme_color": "#160f24",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
