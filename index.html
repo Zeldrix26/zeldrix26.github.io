@@ -115,6 +115,10 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .scores{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}.scores li{background:var(--p2);border-radius:12px;padding:8px 12px;font-weight:800;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .scores li small{flex-basis:100%;font-weight:600;color:var(--mut);font-size:13px}.scores b{color:var(--moon)}
 .role.off{opacity:.45}
+.hold{position:relative;max-width:420px;margin:0 auto;width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;cursor:pointer}
+.hold .hold-in{visibility:hidden}.hold.show .hold-in{visibility:visible}.hold.show .hold-cover{display:none}
+.hold-cover{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:var(--p2);border:3px dashed var(--line);border-radius:22px}
+.hold-cover svg{width:64px;height:64px}.hold-cover b{font-size:20px}.hold-cover small{color:var(--mut);font-size:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @keyframes glow{50%{opacity:.75}}
 .twinkle{animation:glow 3s ease-in-out infinite}
@@ -421,7 +425,7 @@ function wolfLive(targets) {
     const onEv = w => e => {
       if (done !== null || !e || g !== GID) return;
       if (typeof e.vote === 'number' && targets.includes(e.vote)) votes[w.name] = e.vote;
-      else if (typeof e.msg === 'string' && e.msg.trim()) { chat.push({n: w.name, t: e.msg.trim().slice(0, 200)}); if (chat.length > 100) chat.shift(); }
+      else if (typeof e.msg === 'string' && e.msg.trim()) { if (Date.now() - (w._lastMsg || 0) < 800) return; w._lastMsg = Date.now(); chat.push({n: w.name, t: e.msg.trim().slice(0, 200)}); if (chat.length > 100) chat.shift(); }
       else if (e.confirm != null && agreed() != null && e.confirm === agreed()) return finish(agreed());
       else return;
       push();
@@ -436,6 +440,8 @@ const P = id => S.players.find(p => p.id === id);
 const alive = () => S.players.filter(p => p.alive);
 const isWolf = p => WOLFROLES.includes(p.role) || !!p.infected || !!p.dogWolf || !!p.feral;
 const camp = p => p.role === 'loupblanc' ? 'blanc' : p.role === 'flute' ? 'flute' : isWolf(p) ? 'loup' : 'village';
+// Carte secrète : visible seulement tant qu'on garde le doigt dessus (contre les regards du voisin).
+const secretCard = (role, extra = '') => `<div class="hold" data-hold tabindex="0" aria-label="Maintiens pour voir la carte"><div class="hold-cover">${icon('lune', 'night')}<b>Maintiens ton doigt ici</b><small>La carte s'affiche tant que tu appuies. Cache l'écran aux autres.</small></div><div class="hold-in">${cardHTML(role, extra)}</div></div>`;
 const cardHTML = (role, extra = '') => { const r = ROLES[role]; return `<div class="card" style="--c:${r.c}">${icon(role)}<h2>${esc(r.n)}</h2><div class="team">${TEAM[r.team]}</div><p>${esc(r.d)}</p>${extra}</div>`; };
 const tagSelf = me => i => i === me.id ? 'toi' : '';
 
@@ -456,14 +462,14 @@ async function publicCard(html, label = 'Continuer') { if (MODE === 'multi') { s
 
 /* ---------- Réseau (mode un téléphone par joueur) ---------- */
 const PFX = 'lgtq-';
-const NET = {peer: null, host: false, client: false, joined: false, code: '', seats: [], rid: 0, conn: null, sess: null, timer: null};
+const NET = {pending: [], locked: false, peer: null, host: false, client: false, joined: false, code: '', seats: [], rid: 0, conn: null, sess: null, timer: null};
 const HOST = {pid: null};
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
 async function needLib(test, urls) { if (test()) return; for (const u of urls) { try { await loadScript(u); if (test()) return; } catch (e) {} } throw new Error('lib'); }
 const needPeer = () => needLib(() => window.Peer, ['https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js', 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js']);
 const needQR = () => needLib(() => window.qrcode, ['https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js', 'https://unpkg.com/qrcode-generator@2.0.4/dist/qrcode.js']);
 function peerCfg() { const s = QS.get('peer'); if (!s) return {debug: 0}; const [h, p] = s.split(':'); return {host: h, port: +p || 9000, path: '/', secure: false, debug: 0}; }
-const genCode = () => Array.from({length: 5}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
+const genCode = () => Array.from({length: 7}, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join('');
 const joinLink = () => location.origin + location.pathname + (QS.get('peer') ? '?peer=' + encodeURIComponent(QS.get('peer')) : '') + '#rejoindre-' + NET.code;
 const seatOf = pid => { const p = P(pid); return p && NET.seats.find(s => s.token === p.token); };
 function sendSeat(s, msg) { if (s && s.conn && s.conn.open) { try { s.conn.send(msg); } catch (e) {} } }
@@ -471,6 +477,9 @@ function broadcast(msg) { NET.seats.forEach(s => sendSeat(s, msg)); }
 function remoteAsk(pid, spec) { const s = seatOf(pid); const rid = ++NET.rid; return new Promise(res => { if (!s) return res(null); s.cur = {rid, spec, res}; sendSeat(s, {t: 'scr', rid, spec}); }); }
 function remoteShow(pid, spec) { const s = seatOf(pid); if (!s) return; s.cur = {rid: 0, spec, res: null}; sendSeat(s, {t: 'scr', rid: 0, spec}); }
 function forceAll() { if (S && S.liveForce) S.liveForce(); NET.seats.forEach(s => { if (s.cur && s.cur.res) { const r = s.cur.res; s.cur.res = null; r(null); } }); }
+const pendingWait = () => ({k: 'html', html: `${icon('lune', 'sym night')}<h2>Demande envoyée</h2><p class="lead">L'hôte doit accepter ton arrivée. Garde cette page ouverte.</p>`});
+function acceptPending(q) { NET.pending = NET.pending.filter(x => x !== q); const s = {token: q.token, name: q.name, conn: q.conn, cur: null}; NET.seats.push(s); sendSeat(s, {t: 'scr', rid: 0, spec: lobbyWait()}); lobbyRefresh(); }
+function refusePending(q) { NET.pending = NET.pending.filter(x => x !== q); if (q.conn && q.conn.open) { try { q.conn.send({t: 'reject', why: "L'hôte n'a pas accepté ton arrivée."}); } catch (e) {} } lobbyRefresh(); }
 const lobbyWait = () => ({k: 'html', html: `${icon('lune', 'sym night')}<h2>Tu es dans la partie</h2><p class="lead">Attends que l'hôte distribue les cartes. Garde cette page ouverte et ton écran allumé.</p>`});
 
 function hostOpen(tries = 0, fixed = null) {
@@ -485,16 +494,24 @@ function hostOpen(tries = 0, fixed = null) {
 }
 function hostRecv(c, m) {
   if (!m || typeof m !== 'object') return;
+  try { if (JSON.stringify(m).length > 4000) return; } catch (e) { return; }
   if (m.t === 'join') {
     const token = String(m.token || '').slice(0, 40);
     if (!token || token === 'host') return;
     let s = NET.seats.find(x => x.token === token);
+    const no = why => { try { c.send({t: 'reject', why}); } catch (e) {} };
     if (!s) {
-      if (S) { try { c.send({t: 'reject', why: 'La partie a déjà commencé. Attends la prochaine.'}); } catch (e) {} return; }
-      if (NET.seats.length >= 30) { try { c.send({t: 'reject', why: 'La partie est complète.'}); } catch (e) {} return; }
-      const base = String(m.name || '').trim().slice(0, 18) || 'Joueur'; let name = base, i = 2;
-      while (NET.seats.some(x => x.name.toLowerCase() === name.toLowerCase())) name = base + ' ' + i++;
-      s = {token, name, conn: c, cur: null}; NET.seats.push(s);
+      const q = NET.pending.find(x => x.token === token);
+      if (q) { q.conn = c; try { c.send({t: 'hello', code: NET.code, name: q.name}); c.send({t: 'scr', rid: 0, spec: pendingWait()}); } catch (e) {} lobbyRefresh(); return; }
+      if (S) return no('La partie a déjà commencé. Attends la prochaine.');
+      if (NET.locked) return no("La salle est fermée : demande à l'hôte de la rouvrir.");
+      if (NET.seats.length >= 30) return no('La partie est complète.');
+      if (NET.pending.length >= 10) return no("Trop de demandes en attente. Réessaie dans un instant.");
+      const base = String(m.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 18) || 'Joueur'; let name = base, i = 2;
+      while ([...NET.seats, ...NET.pending].some(x => x.name.toLowerCase() === name.toLowerCase())) name = base + ' ' + i++;
+      NET.pending.push({token, name, conn: c});
+      try { c.send({t: 'hello', code: NET.code, name}); c.send({t: 'scr', rid: 0, spec: pendingWait()}); } catch (e) {}
+      lobbyRefresh(); return;
     } else { if (s.conn && s.conn !== c) { try { s.conn.close(); } catch (e) {} } s.conn = c; }
     try { c.send({t: 'hello', code: NET.code, name: s.name}); } catch (e) {}
     const pl = S && S.players.find(p => p.token === token);
@@ -502,10 +519,12 @@ function hostRecv(c, m) {
     sendSeat(s, s.cur ? {t: 'scr', rid: (s.cur.res || s.cur.live) ? s.cur.rid : 0, spec: s.cur.spec} : {t: 'scr', rid: 0, spec: lobbyWait()});
     lobbyRefresh(); return;
   }
-  const s = NET.seats.find(x => x.conn === c); if (!s) return;
+  const s = NET.seats.find(x => x.conn === c); if (!s) { if (m.t === 'leave') hostPendingLeave(c); return; }
   if (m.t === 'res' && s.cur && s.cur.res && s.cur.rid === m.rid) { const r = s.cur.res; s.cur.res = null; r(m.v); }
   if (m.t === 'ev' && s.cur && s.cur.live && s.cur.rid === m.rid) s.cur.live(m.e || {});
   if (m.t === 'leave' && !S) { NET.seats = NET.seats.filter(x => x !== s); lobbyRefresh(); }
+}
+function hostPendingLeave(c) { const q = NET.pending.find(x => x.conn === c); if (q) { NET.pending = NET.pending.filter(x => x !== q); lobbyRefresh(); }
 }
 let lobbyRefresh = () => {};
 function syncHostSeat() {
@@ -628,11 +647,11 @@ function renderJoin(code = '') {
   GID++; RT++; sub.classList.remove('on');
   const sess = store.get('client', null);
   app.innerHTML = `<section class="hero">${SCENE}<div class="hero-t"><h1>Rejoindre</h1><p>Entre le code affiché sur le téléphone de l'hôte.</p></div></section>
-    <section class="pane"><form id="jf" class="stackf"><label>Code de la partie<input id="jc" maxlength="5" autocomplete="off" autocapitalize="characters" value="${esc(code || (sess && sess.code) || '')}" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label>
+    <section class="pane"><form id="jf" class="stackf"><label>Code de la partie<input id="jc" maxlength="7" autocomplete="off" autocapitalize="characters" value="${esc(code || (sess && sess.code) || '')}" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label>
     <label>Ton prénom<input id="jn" maxlength="18" autocomplete="off" value="${esc((sess && sess.name) || '')}"></label>
     <button class="big">Rejoindre</button></form><p id="jerr" class="err"></p>
     <button id="jback" class="ghost" style="width:100%;margin-top:10px">Retour</button></section>`;
-  $('#jf').onsubmit = e => { e.preventDefault(); const c = $('#jc').value.trim(), n = $('#jn').value.trim(); if (c.length !== 5) return $('#jerr').textContent = 'Le code fait 5 caractères.'; if (!n) return $('#jerr').textContent = 'Indique ton prénom.'; prime(); clientStart(c, n); };
+  $('#jf').onsubmit = e => { e.preventDefault(); const c = $('#jc').value.trim(), n = $('#jn').value.trim(); if (c.replace(/[^A-Za-z0-9]/g, '').length !== 7) return $('#jerr').textContent = 'Le code fait 7 caractères.'; if (!n) return $('#jerr').textContent = 'Indique ton prénom.'; prime(); clientStart(c, n); };
   $('#jback').onclick = () => { history.replaceState(null, '', location.pathname + location.search); renderSetup(); };
 }
 
@@ -707,13 +726,21 @@ function renderSetup() {
       <p class="night" style="font-size:14px;overflow-wrap:anywhere">Ou le lien : ${esc(link)}</p><button id="cp" class="ghost" style="width:100%">Copier le lien</button>
       <label class="opt"><span>Je joue aussi</span><input type="checkbox" id="h-play" ${opts.hostPlays ? 'checked' : ''}></label>
       <input id="h-name" placeholder="Ton prénom" maxlength="18" value="${esc(opts.hostName)}" style="width:100%" ${opts.hostPlays ? '' : 'hidden'}>
-      <h3 style="margin-top:14px;font-size:20px">Joueurs connectés · ${NET.seats.length}</h3>
+      <label class="opt"><span>Fermer la salle (plus personne ne peut demander à entrer)</span><input type="checkbox" id="h-lock" ${NET.locked ? 'checked' : ''}></label>
+      ${NET.pending.length ? `<h3 style="margin-top:14px;font-size:20px">Demandes d'entrée · ${NET.pending.length}</h3><p class="night" style="font-size:14px">Accepte seulement les joueurs que tu connais.</p>
+        <ul class="seats" id="qlist">${NET.pending.map((q, i) => `<li><span>${esc(q.name)}</span><button data-qok="${i}" aria-label="Accepter ${esc(q.name)}">✓</button><button data-qno="${i}" aria-label="Refuser ${esc(q.name)}">×</button></li>`).join('')}</ul>
+        <button id="qall" class="ghost" style="width:100%;margin-top:8px">Tout accepter</button>` : ''}
+      <h3 style="margin-top:14px;font-size:20px">Joueurs acceptés · ${NET.seats.length}</h3>
       <p class="night" style="font-size:14px">Mets-les dans l'ordre où ils sont assis (sens des aiguilles d'une montre) avec ←.</p>
       <ol class="seats" id="slist">${seatList(NET.seats, s => s.name + (s.token === 'host' ? ' (toi)' : s.conn && s.conn.open ? '' : ' (déconnecté)'), true, s => s.token !== 'host')}</ol>`;
     needQR().then(() => { const q = qrcode(0, 'M'); q.addData(link); q.make(); const el = $('#qr'); if (el) el.innerHTML = q.createSvgTag({cellSize: 5, margin: 2}); }).catch(() => {});
     $('#cp').onclick = () => { try { navigator.clipboard.writeText(link).then(() => $('#cp').textContent = 'Lien copié', () => {}); } catch (e) {} };
     $('#h-play').onchange = e => { opts.hostPlays = e.target.checked; save(); drawLobby(); drawRoles(); };
     $('#h-name').onchange = e => { opts.hostName = e.target.value; save(); drawLobby(); drawRoles(); };
+    $('#h-lock').onchange = e => { NET.locked = e.target.checked; };
+    app.querySelectorAll('[data-qok]').forEach(b => b.onclick = () => { acceptPending(NET.pending[+b.dataset.qok]); drawLobby(); drawRoles(); });
+    app.querySelectorAll('[data-qno]').forEach(b => b.onclick = () => { refusePending(NET.pending[+b.dataset.qno]); drawLobby(); drawRoles(); });
+    if ($('#qall')) $('#qall').onclick = () => { NET.pending.slice().forEach(acceptPending); drawLobby(); drawRoles(); };
     $('#slist').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const s = NET.seats[+b.dataset.i]; sendSeat(s, {t: 'reject', why: "L'hôte t'a retiré de la partie."}); NET.seats.splice(+b.dataset.i, 1); drawLobby(); drawRoles(); });
     $('#slist').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; [NET.seats[i - 1], NET.seats[i]] = [NET.seats[i], NET.seats[i - 1]]; drawLobby(); });
   };
@@ -766,7 +793,8 @@ const RULES = {
     <li><b>Voleur :</b> l'échange prend effet à la fin de la première nuit.</li>
     <li><b>Petite Fille :</b> à chaque passage, elle voit une lettre du prénom d'un loup tiré au hasard ; si elle retombe sur le même, elle découvre la lettre suivante.</li>
     <li><b>Le jour :</b> débat, vote à main levée, puis une personne indique le résultat.</li></ol>`,
-  multi: `<ol><li><b>Créer :</b> l'hôte crée la partie ; les autres ouvrent le même site, touchent « Rejoindre » et tapent le code (ou scannent le QR code). Aucun compte n'est nécessaire.</li>
+  multi: `<ol><li><b>Créer :</b> l'hôte crée la partie ; les autres ouvrent le même site, touchent « Rejoindre » et tapent le code de 7 caractères (ou scannent le QR code). Aucun compte n'est nécessaire.</li>
+    <li><b>Sécurité :</b> l'hôte accepte chaque arrivant et peut fermer la salle. Les cartes s'affichent seulement tant qu'on garde le doigt dessus.</li>
     <li><b>La nuit :</b> chacun garde la tête baissée sur son propre téléphone, sans regarder celui des autres. Quand ton rôle est appelé, ton écran te propose ton action ; les autres reçoivent un écran leurre à toucher.</li>
     <li><b>Petite Fille :</b> chaque nuit, elle voit une lettre du prénom d'un loup tiré au hasard ; si elle retombe sur le même loup, elle découvre la lettre suivante.</li>
     <li><b>Les loups</b> voient en direct qui vise qui et ont un chat entre eux. Quand toute la meute vise la même victime, un loup confirme.</li>
@@ -803,6 +831,7 @@ async function resumeGame(sv) {
 }
 async function startGame() {
   GID++; MODE = opts.mode;
+  if (MODE === 'multi') NET.pending.slice().forEach(refusePending);
   const roster = MODE === 'multi' ? (syncHostSeat(), NET.seats.map(s => ({name: s.name, token: s.token}))) : names.map(n => ({name: n}));
   const deck = [];
   ORDER.forEach(k => { for (let i = 0; i < (comp[k] || 0); i++) deck.push(k); });
@@ -826,14 +855,14 @@ async function distribute() {
   const first = S.inPlay.has('ange') ? 'Commencer la partie' : 'Commencer la première nuit';
   if (MODE === 'multi') {
     if (HOST.pid == null) screenLocal({k: 'html', html: `${icon('lune', 'sym night')}<h2>Distribution</h2><p class="lead">Chaque joueur découvre sa carte sur son téléphone.</p>`});
-    await Promise.all(S.players.map(p => askOk(p.id, `<p class="lead">${esc(p.name)}, ta carte :</p>${cardHTML(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}`, "J'ai retenu ma carte").then(() => { if (p.id !== HOST.pid) show(p.id, {k: 'html', html: `${icon('lune', 'sym night')}<h2>C'est noté</h2><p class="lead">On attend les autres joueurs…</p>`}); })));
+    await Promise.all(S.players.map(p => askOk(p.id, `<p class="lead">${esc(p.name)}, ta carte :</p>${secretCard(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}`, "J'ai retenu ma carte").then(() => { if (p.id !== HOST.pid) show(p.id, {k: 'html', html: `${icon('lune', 'sym night')}<h2>C'est noté</h2><p class="lead">On attend les autres joueurs…</p>`}); })));
     await ui(`<div class="scr"><h2>Tout le monde connaît sa carte</h2><p class="lead">Pose ton téléphone devant toi, son au maximum : c'est lui qui fait la voix.</p><button data-a="go" class="big">${first}</button></div>`, {go: () => { prime(); return 'go'; }});
     return;
   }
   for (const p of S.players) {
     await ui(MODE === 'meneur' ? `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Meneur, appelle</p><h1>${esc(p.name)}</h1><p class="night">Montre-lui l'écran, à lui seul.</p><button data-a="go" class="big">Montrer la carte de ${esc(p.name)}</button></div>`
       : `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Passe le téléphone à</p><h1>${esc(p.name)}</h1><p class="night">Les autres ne regardent pas l'écran.</p><button data-a="go" class="big">Je suis ${esc(p.name)} : voir ma carte</button></div>`);
-    await ui(`<div class="scr"><p class="lead">${esc(p.name)}, ta carte :</p>${cardHTML(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}<button data-a="ok" class="big moon">J'ai retenu, cacher ma carte</button></div>`);
+    await ui(`<div class="scr"><p class="lead">${esc(p.name)}, ta carte :</p>${secretCard(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}<button data-a="ok" class="big moon">J'ai retenu, cacher ma carte</button></div>`);
   }
   await ui(`<div class="scr"><h2>Tout le monde connaît sa carte</h2><p class="lead">${MODE === 'table' ? 'Posez le téléphone au centre de la table, son au maximum.' : MODE === 'meneur' ? 'Meneur, garde le téléphone : tu as toutes les cartes sous la main (menu ☰ → Tableau du meneur).' : 'Posez le téléphone au milieu de la table, écran vers le haut, son au maximum.'}</p><button data-a="go" class="big">${first}</button></div>`, {go: () => { prime(); return 'go'; }});
 }
@@ -862,7 +891,7 @@ function knowHTML(p) {
   if (S.model && S.model.child === p.id && !p.feral) L.push(`Ton modèle : ${P(S.model.model).name}.`);
   if (p.id === S.mayor) L.push('Tu es le Maire : ta voix compte double.');
   if (p.idiot) L.push('Tu ne votes plus.');
-  return cardHTML(p.role) + (L.length ? `<ul class="know">${L.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '');
+  return secretCard(p.role) + (L.length ? `<ul class="know">${L.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '');
 }
 function idleSpec(p) {
   const top = !p.alive ? `<h2>Tu es mort</h2><p class="lead">Tu peux suivre la partie, en silence.</p>${villageHTML()}`
@@ -876,6 +905,7 @@ function deadSpec(p) {
 function openDead(p) {
   liveOpen(p.id, deadSpec(p), e => {
     if (!S || !e || typeof e.msg !== 'string' || !e.msg.trim()) return;
+    if (Date.now() - (p._lastMsg || 0) < 800) return; p._lastMsg = Date.now();
     const ch = S.deadChat = S.deadChat || []; ch.push({n: p.name, t: e.msg.trim().slice(0, 200)}); if (ch.length > 100) ch.shift();
     S.players.filter(x => !x.alive).forEach(x => liveUpd(x.id, deadSpec(x)));
   });
@@ -1001,9 +1031,9 @@ const A = {
     const r = await pickFor(p.id, {title: 'Avec qui échanges-tu ta carte ?', lead: 'Tu prends sa carte et son rôle ; il reçoit ta carte de Voleur, sans pouvoir.', ids: alive().filter(x => x.id !== p.id).map(x => x.id), none: 'Ne rien voler', ok: 'Voler'});
     if (!r.length) { S.log.push(`Le Voleur (${p.name}) ne vole personne.`); return; }
     const t = P(r[0]), nr = t.role;
-    if (MODE === 'table') { N.swap = {v: p.id, t: t.id}; await askOk(p.id, `<p class="lead">Tu prends la carte de ${esc(t.name)}. Tu es désormais</p>${cardHTML(nr)}<p class="lead">L'échange prend effet à la fin de cette nuit : tu joueras ce rôle dès la nuit prochaine.</p>`, 'Compris'); return; }
+    if (MODE === 'table') { N.swap = {v: p.id, t: t.id}; await askOk(p.id, `<p class="lead">Tu prends la carte de ${esc(t.name)}. Tu es désormais</p>${secretCard(nr)}<p class="lead">L'échange prend effet à la fin de cette nuit : tu joueras ce rôle dès la nuit prochaine.</p>`, 'Compris'); return; }
     doSwap(p, t);
-    await askOk(p.id, `<p class="lead">Tu as pris la carte de ${esc(t.name)}. Tu es désormais</p>${cardHTML(nr)}${C() ? `<p class="lead">${touch(esc(t.name))}</p>` : `<p class="lead">${esc(t.name)} est prévenu sur son téléphone.</p>`}`, C() ? "J'y vais" : 'Compris');
+    await askOk(p.id, `<p class="lead">Tu as pris la carte de ${esc(t.name)}. Tu es désormais</p>${secretCard(nr)}${C() ? `<p class="lead">${touch(esc(t.name))}</p>` : `<p class="lead">${esc(t.name)} est prévenu sur son téléphone.</p>`}`, C() ? "J'y vais" : 'Compris');
   },
   async chienloup(p) {
     const r = await askBtns(p.id, `${icon('chienloup', 'sym')}<h2>Quel camp choisis-tu ?</h2><p class="lead">Ce choix est définitif.</p>`, [{a: 'v', l: 'Rester fidèle au village', c: 'moon'}, {a: 'w', l: 'Devenir Loup-Garou', c: 'big'}]);
@@ -1032,7 +1062,7 @@ const A = {
     const [id] = await pickFor(p.id, {title: 'Quelle carte veux-tu voir ?', ids: alive().filter(x => x.id !== p.id).map(x => x.id)});
     if (id == null) return;
     S.log.push(`Nuit ${S.night} : la Voyante regarde ${P(id).name} (${rn(P(id).role)}).`);
-    await askOk(p.id, `<p class="lead">${esc(P(id).name)} est</p>${cardHTML(P(id).role)}`, 'Compris');
+    await askOk(p.id, `<p class="lead">${esc(P(id).name)} est</p>${secretCard(P(id).role)}`, 'Compris');
   },
   async renard(p) {
     const ids = await pickFor(p.id, {title: 'Qui flaires-tu ?', lead: 'Le joueur choisi et ses deux voisins directs seront flairés.', ids: alive().map(x => x.id), none: 'Ne pas flairer', ok: 'Flairer', tag: tagSelf(p)});
@@ -1121,7 +1151,7 @@ async function night() {
     await turn('voleur', {call: callM('Voleur'), sleep: 'Voleur, rendors-toi.', power: false, act: p => A.voleur(p, N)});
     await turn('vole', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Voleur vient de te toucher l'épaule, ouvre les yeux et prends le téléphone.", sleep: 'Joueur volé, rendors-toi.', power: false, info: true,
       who: () => S.robbed != null ? P(S.robbed) : null,
-      act: p => ok(`<p class="lead">${esc(p.name)}, le Voleur a pris ta carte. Ta nouvelle carte :</p>${cardHTML('voleur', '<p><b>Son pouvoir ne servait que la première nuit : tu joues désormais comme un Simple Villageois.</b></p>')}`, 'Compris')});
+      act: p => ok(`<p class="lead">${esc(p.name)}, le Voleur a pris ta carte. Ta nouvelle carte :</p>${secretCard('voleur', '<p><b>Son pouvoir ne servait que la première nuit : tu joues désormais comme un Simple Villageois.</b></p>')}`, 'Compris')});
   }
   if (n1 && has('chienloup')) await turn('chienloup', {call: callM('Chien-Loup'), sleep: 'Chien-Loup, rendors-toi.', power: false, act: p => A.chienloup(p)});
   if (n1 && has('enfant')) await turn('enfant', {call: callM('Enfant sauvage'), sleep: 'Enfant sauvage, rendors-toi.', power: false, act: p => A.enfant(p)});
@@ -1140,7 +1170,7 @@ async function night() {
   });
   if (has('infect')) await turn('infecte', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Père des Loups vient de te toucher l'épaule, ouvre les yeux et prends le téléphone.", sleep: 'Joueur infecté, rendors-toi.', power: false, info: true,
     who: () => N.infect != null ? P(N.infect) : null,
-    act: p => ok(`<p class="lead">${esc(p.name)}, tu as été infecté : tu es désormais un <b>Loup-Garou</b>. Tu te réveilleras avec la meute dès la prochaine nuit et tu gagnes avec elle. Tu gardes ta carte et son pouvoir :</p>${cardHTML(p.role)}`, 'Compris')});
+    act: p => ok(`<p class="lead">${esc(p.name)}, tu as été infecté : tu es désormais un <b>Loup-Garou</b>. Tu te réveilleras avec la meute dès la prochaine nuit et tu gagnes avec elle. Tu gardes ta carte et son pouvoir :</p>${secretCard(p.role)}`, 'Compris')});
   if (has('gml')) await turn('gml', {call: callM('Grand Méchant Loup'), sleep: 'Grand Méchant Loup, rendors-toi.', power: false, active: !S.wolfDied, act: p => A.gml(p, N)});
   if (has('loupblanc') && !odd) await turn('loupblanc', {call: callM('Loup Blanc'), sleep: 'Loup Blanc, rendors-toi.', power: false, act: p => A.loupblanc(p, N)});
   if (has('sorciere')) await turn('sorciere', {call: callM('Sorcière'), sleep: 'Sorcière, rendors-toi.', act: p => A.sorciere(p, N)});
@@ -1473,7 +1503,7 @@ async function vote() {
       S.log.push(`La Servante dévouée (${sv.name}) prend la place de ${p.name} et devient ${rn(taken)}.`);
       note(sv, `Tu t'es dévouée : tu as repris la carte de ${p.name}. Tu es désormais ${rn(taken)}.`);
       await say(`La Servante dévouée se dévoue pour ${p.name} ! Elle reprend sa carte en secret.`);
-      if (MODE !== 'multi') await ok(`<p class="lead">${MODE === 'meneur' ? `Meneur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p><details class="pane"><summary><b>Voir la nouvelle carte</b></summary>${cardHTML(taken)}</details>`, 'Cacher la carte');
+      if (MODE !== 'multi') await ok(`<p class="lead">${MODE === 'meneur' ? `Meneur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p>${secretCard(taken)}`, 'Cacher la carte');
       return [{id: p.id, cause: 'vote'}];
     }
     if (p.role === 'idiot' && !p.idiot && !S.powersLost) {
@@ -1563,13 +1593,23 @@ $('#m-yes').onclick = () => {
 };
 
 try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+// Gestes de la carte secrète (délégués : marchent pour tous les écrans, y compris ceux reçus par le réseau)
+{
+  const hideAll = () => document.querySelectorAll('.hold.show').forEach(h => h.classList.remove('show'));
+  document.addEventListener('pointerdown', e => { const h = e.target.closest && e.target.closest('[data-hold]'); if (h) { h.classList.add('show'); } });
+  ['pointerup', 'pointercancel', 'blur'].forEach(t => (t === 'blur' ? window : document).addEventListener(t, hideAll));
+  document.addEventListener('visibilitychange', hideAll);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
+  document.addEventListener('keydown', e => { const h = document.activeElement; if (h && h.matches && h.matches('[data-hold]') && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); h.classList.add('show'); } });
+  document.addEventListener('keyup', hideAll);
+}
 const boot = d => {
   if (d && d.names) { names = d.names; comp = d.comp || comp; opts = Object.assign(opts, d.opts || {}); }
-  const m = location.hash.match(/^#rejoindre-([A-Za-z0-9]{5})$/);
+  const m = location.hash.match(/^#rejoindre-([A-Za-z0-9]{7})$/);
   if (m) renderJoin(m[1].toUpperCase()); else renderSetup();
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
-window.__lg = {get S() { return S; }, NET, forceAll, renderLive};
+window.__lg = {get S() { return S; }, NET, forceAll, renderLive, acceptPending, refusePending};
 }
 </script>
 </body>
