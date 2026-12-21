@@ -119,6 +119,7 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .hold .hold-in{visibility:hidden}.hold.show .hold-in{visibility:visible}.hold.show .hold-cover{display:none}
 .hold-cover{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:var(--p2);border:3px dashed var(--line);border-radius:22px}
 .hold-cover svg{width:64px;height:64px}.hold-cover b{font-size:20px}.hold-cover small{color:var(--mut);font-size:14px}
+.joinbox{border:3px solid var(--moon)}.joinbox h2{font-size:26px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @keyframes glow{50%{opacity:.75}}
 .twinkle{animation:glow 3s ease-in-out infinite}
@@ -662,9 +663,11 @@ function renderSetup() {
   const sess = store.get('client', null), recent = sess && sess.name && Date.now() - (sess.t || 0) < 6 * 3600e3;
   app.innerHTML = `
   <section class="hero">${SCENE}<div class="hero-t"><h1>Loup-garou</h1><p>Le téléphone fait le narrateur. Choisissez votre façon de jouer, la voix vous guide.</p></div></section>
-  <section class="pane"><h2>Mode de jeu</h2><div class="modes">${MODES.map(m => `<button class="mode ${opts.mode === m.id ? 'sel' : ''}" data-m="${m.id}">${m.n}<small>${m.d}</small></button>`).join('')}</div>
-    <button id="join" class="ghost" style="width:100%;margin-top:10px">Rejoindre la partie d'un ami</button>
-    ${recent ? `<button id="rejoin" class="ghost" style="width:100%;margin-top:8px">Revenir dans la partie ${esc(sess.code)}</button>` : ''}</section>
+  <section class="pane joinbox"><h2>Un ami a créé une partie ?</h2>
+    <button id="join" class="big">Rejoindre la partie d'un ami</button>
+    ${recent ? `<button id="rejoin" class="ghost" style="width:100%;margin-top:8px">Revenir dans la partie ${esc(sess.code)}</button>` : ''}
+    <p class="night" style="font-size:14px;margin:.6em 0 0">Avec le code de 7 caractères affiché sur son téléphone, ou en scannant son QR code avec l'appareil photo.</p></section>
+  <section class="pane"><h2>Mode de jeu</h2><div class="modes">${MODES.map(m => `<button class="mode ${opts.mode === m.id ? 'sel' : ''}" data-m="${m.id}">${m.n}<small>${m.d}</small></button>`).join('')}</div></section>
   ${resumable ? `<section class="pane resume"><h2>Partie en cours</h2><p class="lead">${esc(MODES.find(m => m.id === resumable.mode)?.n || '')} · ${resumable.S.players.length} joueurs · ${resumable.phase === 'deal' ? 'distribution des cartes' : resumable.phase === 'day' ? `jour ${resumable.S.night}` : resumable.phase === 'ange' ? 'premier vote' : resumable.phase === 'morning' ? `matin ${resumable.S.night}` : `nuit ${resumable.S.night + 1}`}</p><p class="night" style="font-size:14px">La phase en cours reprend depuis son début.</p><button id="resume" class="big">Reprendre la partie</button><button id="drop" class="ghost" style="width:100%;margin-top:8px">Abandonner cette partie</button></section>` : ''}
   ${multi ? `<section class="pane" id="lobby"></section>` : `<section class="pane"><h2>Joueurs <small id="pc" class="night"></small></h2>
     <p class="night" style="font-size:15px">Entrez les joueurs <b>dans l'ordre où ils sont assis</b>, en tournant dans le sens des aiguilles d'une montre. La flèche ← avance un joueur d'une place.</p>
