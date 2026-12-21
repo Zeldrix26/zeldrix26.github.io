@@ -1,6 +1,7 @@
 // Cache hors connexion du Loup-garou. Changer V à chaque mise à jour importante.
-const V = 'loup-garou-v1';
+const V = 'loup-garou-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
+  './sons/loup.mp3', './sons/meute.mp3', './sons/coq.mp3', './sons/glas.mp3', './sons/cloches.mp3', './sons/coeur.mp3', './sons/grillons.mp3',
   'https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600;800&family=Nunito:wght@400;600;800&display=swap'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

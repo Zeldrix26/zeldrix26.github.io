@@ -263,6 +263,7 @@ const AMB = {ctx: null, on: false};
 function audioInit() { try { if (!AMB.ctx) AMB.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (AMB.ctx.state === 'suspended') AMB.ctx.resume(); } catch (e) {} }
 function ambientOn() {
   if (!opts.ambient || FAST || NET.client || !AMB.ctx || AMB.on) return;
+  if (SND.buf.grillons) { const p = sndPlay('grillons', 0, true); if (p) { AMB.on = true; const c = AMB.ctx; p.g.gain.setValueAtTime(0, c.currentTime); p.g.gain.linearRampToValueAtTime(.45, c.currentTime + 3); AMB.nodes = [p.src]; AMB.gain = p.g; return; } }
   try {
     const c = AMB.ctx; AMB.on = true;
     const g = c.createGain(); g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(0.22, c.currentTime + 3); g.connect(c.destination);
@@ -285,36 +286,29 @@ function ambientOff() {
   if (!AMB.on) return; AMB.on = false; clearTimeout(AMB.timer);
   try { const c = AMB.ctx, g = AMB.gain, ns = AMB.nodes; g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(g.gain.value, c.currentTime); g.gain.linearRampToValueAtTime(0, c.currentTime + 2); setTimeout(() => { ns.forEach(n => { try { n.stop(); } catch (e) {} }); try { g.disconnect(); } catch (e) {} }, 2500); } catch (e) {}
 }
-// Bruitages synthétisés (aucun fichier) : seulement sur le téléphone narrateur.
+// Bruitages : vrais enregistrements libres de droits (CC0, voir sons/CREDITS.txt), joués sur le téléphone narrateur.
+const SND = {buf: {}, loading: null, files: {loup: 'sons/loup.mp3', meute: 'sons/meute.mp3', coq: 'sons/coq.mp3', glas: 'sons/glas.mp3', cloches: 'sons/cloches.mp3', coeur: 'sons/coeur.mp3', grillons: 'sons/grillons.mp3'}};
+function sndLoad() {
+  if (SND.loading || !AMB.ctx || FAST) return SND.loading;
+  SND.loading = Promise.all(Object.entries(SND.files).map(([k, u]) => fetch(u).then(r => r.ok ? r.arrayBuffer() : Promise.reject())
+    .then(a => new Promise((res, rej) => AMB.ctx.decodeAudioData(a, res, rej))).then(bf => { SND.buf[k] = bf; }).catch(() => {})));
+  return SND.loading;
+}
+function sndPlay(k, vol = 1, loop = false) {
+  const bf = SND.buf[k]; if (!bf || !AMB.ctx) return null;
+  try { const c = AMB.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = bf; src.loop = loop; g.gain.value = vol; src.connect(g); g.connect(c.destination); src.start(); return {src, g}; } catch (e) { return null; }
+}
 const SFX = {
-  ok: () => opts.sfx !== false && !FAST && !NET.client && AMB.ctx && AMB.ctx.state !== 'closed',
-  out(c, vol) { const g = c.createGain(); g.gain.value = vol; g.connect(c.destination); return g; },
-  howl() { if (!SFX.ok()) return; try {
-    const c = AMB.ctx, t = c.currentTime + .05, o = c.createOscillator(), o2 = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain(), v = c.createOscillator(), vg = c.createGain();
-    o.type = 'triangle'; o2.type = 'sine'; lp.type = 'lowpass'; lp.frequency.value = 1400; v.frequency.value = 5; vg.gain.value = 9; v.connect(vg); vg.connect(o.frequency); vg.connect(o2.frequency);
-    [[o, 1], [o2, .5]].forEach(([x, k]) => { x.frequency.setValueAtTime(330 * k, t); x.frequency.linearRampToValueAtTime(640 * k, t + .7); x.frequency.linearRampToValueAtTime(600 * k, t + 1.9); x.frequency.linearRampToValueAtTime(390 * k, t + 2.7); x.connect(lp); x.start(t); x.stop(t + 2.9); });
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .5); g.gain.setValueAtTime(.22, t + 1.9); g.gain.linearRampToValueAtTime(0, t + 2.8);
-    lp.connect(g); g.connect(c.destination); v.start(t); v.stop(t + 2.9);
-  } catch (e) {} },
-  bell() { if (!SFX.ok()) return; try {
-    const c = AMB.ctx; [0, .9].forEach(d => { const t = c.currentTime + .05 + d;
-      [[523.25, 1], [1046.5, .5], [1574, .28], [2093, .14]].forEach(([fr, a]) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = fr; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16 * a, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + 2.6); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 2.7); }); });
-  } catch (e) {} },
-  thud() { if (!SFX.ok()) return; try {
-    const c = AMB.ctx, t = c.currentTime + .03, len = c.sampleRate * 2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
-    const n = c.createBufferSource(), lp = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), og = c.createGain();
-    n.buffer = b; lp.type = 'lowpass'; lp.frequency.value = 220; g.gain.value = .9; n.connect(lp); lp.connect(g); g.connect(c.destination); n.start(t);
-    o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(35, t + 1.2); og.gain.setValueAtTime(.5, t); og.gain.exponentialRampToValueAtTime(.001, t + 1.4); o.connect(og); og.connect(c.destination); o.start(t); o.stop(t + 1.5);
-  } catch (e) {} },
-  beat() { try { const c = AMB.ctx; [0, .22].forEach((d, k) => { const t = c.currentTime + d, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(k ? 55 : 65, t); o.frequency.exponentialRampToValueAtTime(38, t + .14); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(k ? .45 : .6, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + .18); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + .2); }); } catch (e) {} },
-  heartOn() { if (!SFX.ok() || SFX.hb) return; SFX.beat(); SFX.hb = setInterval(() => SFX.ok() ? SFX.beat() : SFX.heartOff(), 1000); },
-  heartOff() { clearInterval(SFX.hb); SFX.hb = null; },
-  fanfare() { if (!SFX.ok()) return; try {
-    const c = AMB.ctx; [[523.25, 0], [659.25, .16], [783.99, .32], [1046.5, .5]].forEach(([fr, d], k) => { const t = c.currentTime + .05 + d, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = fr; const len = k === 3 ? 1.2 : .3; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.2, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + len + .05); });
-  } catch (e) {} }
+  ok: () => opts.sfx !== false && !FAST && !NET.client && AMB.ctx && AMB.ctx.state !== 'closed' && !!SND.buf.loup,
+  howl() { if (SFX.ok()) sndPlay('loup', .9); },
+  pack() { if (SFX.ok()) sndPlay('meute', .9); },
+  bell() { if (SFX.ok()) sndPlay('coq', .8); },
+  thud() { if (SFX.ok()) sndPlay('glas', .75); },
+  fanfare() { if (SFX.ok()) sndPlay('cloches', .8); },
+  heartOn() { if (!SFX.ok() || SFX.hb) return; sndPlay('coeur', .8); SFX.hb = setInterval(() => SFX.ok() ? sndPlay('coeur', .8) : SFX.heartOff(), 1050); },
+  heartOff() { clearInterval(SFX.hb); SFX.hb = null; }
 };
-function prime() { audioInit(); try { if (opts.speech && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} }
+function prime() { audioInit(); sndLoad(); try { if (opts.speech && 'speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {} }
 // La voix : phrase par phrase avec une pause entre chaque, ton selon le moment (nuit plus grave et plus lente).
 const MOODS = {day: {r: 1, p: 1}, night: {r: .88, p: .85}, grave: {r: .82, p: .78}};
 function say(text, mood) {
@@ -723,12 +717,13 @@ function renderSetup() {
     <label class="opt"><span>Élire un Maire (sa voix compte double)</span><input type="checkbox" id="o-cap" ${opts.captain ? 'checked' : ''}></label>
     <label class="opt"><span>Durée du débat</span><select id="o-deb">${[2,3,4,5,6,8,10,0].map(m => `<option value="${m}" ${opts.debate == m ? 'selected' : ''}>${m ? m + ' minutes' : 'Illimitée'}</option>`).join('')}</select></label>
     <label class="opt"><span>Voix du narrateur</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
-    <label class="opt"><span>Ambiance sonore la nuit (vent, grillons)</span><input type="checkbox" id="o-amb" ${opts.ambient ? 'checked' : ''}></label>
-    <label class="opt"><span>Bruitages (hurlement, cloche, cœur, coup sourd)</span><input type="checkbox" id="o-sfx" ${opts.sfx !== false ? 'checked' : ''}></label>
+    <label class="opt"><span>Ambiance sonore la nuit (grillons)</span><input type="checkbox" id="o-amb" ${opts.ambient ? 'checked' : ''}></label>
+    <label class="opt"><span>Bruitages : vrais sons (loup, coq, glas, cœur, cloches)</span><input type="checkbox" id="o-sfx" ${opts.sfx !== false ? 'checked' : ''}></label>
     <label class="opt"><span>Voix</span><select id="o-voice" style="max-width:60%"></select></label>
     <label class="opt"><span>Vitesse</span><input type="range" id="o-rate" min="0.7" max="1.3" step="0.05" value="${opts.rate}"></label>
     <button id="o-test" class="ghost" style="width:100%">Tester la voix</button></section>
   <section class="pane rules"><h2 style="color:var(--ink)">Comment ça se joue</h2>${RULES[opts.mode]}
+    <p class="night" style="font-size:13px">Sons : enregistrements libres de droits (CC0) de Freesound — loup : killyourpepe, NaturesTemper ; coq : Wax_vibe ; cloches : peter1955 ; cœur : loudernoises ; grillons : Borgory.</p>
     <p>Si la page se recharge, la partie est sauvegardée : touchez « Reprendre la partie », la phase en cours recommence depuis son début. Gardez l'écran allumé.</p>
     <p><b>Installer le jeu :</b> sur iPhone, Safari → bouton Partager → « Sur l'écran d'accueil ». Sur Android, Chrome → menu ⋮ → « Installer l'application ». Une fois ouvert deux fois avec internet, les modes à un seul téléphone marchent hors connexion (pas le mode « un téléphone par joueur »).</p></section>
   <div class="go"><p id="err"></p><button id="start" class="big">Distribuer les cartes</button></div>`;
@@ -814,7 +809,7 @@ function renderSetup() {
   $('#o-sfx').onchange = e => { opts.sfx = e.target.checked; save(); };
   $('#o-rate').oninput = e => { opts.rate = +e.target.value; save(); };
   const vs = $('#o-voice'); fillVoices(vs); vs.onchange = () => { opts.voice = vs.value; save(); };
-  $('#o-test').onclick = () => { prime(); SFX.howl(); setTimeout(() => say('La nuit tombe sur le village… Tout le monde ferme les yeux.', 'night').then(() => sub.classList.remove('on')), FAST ? 0 : 1800); };
+  $('#o-test').onclick = async () => { prime(); await Promise.race([sndLoad(), new Promise(r => setTimeout(r, 3000))]); SFX.howl(); setTimeout(() => say('La nuit tombe sur le village… Tout le monde ferme les yeux.', 'night').then(() => sub.classList.remove('on')), FAST || !SFX.ok() ? 0 : 2600); };
   $('#start').onclick = () => { if (!problems()) { prime(); startGame(); } };
   drawPlayers(); drawRoles();
 }
@@ -1020,7 +1015,7 @@ const REMIND = {
 };
 async function turn(role, {call, sleep, act, power = true, phone = true, who = null, active = true, info = false}) {
   if (publiclyGone(role, power)) return;
-  if (role === 'loup' && SFX.ok()) { SFX.howl(); await wait(1600); }
+  if (role === 'loup' && SFX.ok()) { SFX.howl(); await wait(2600); }
   S.reminded = S.reminded || {};
   if (REMIND[role] && !S.reminded[role] && !(MODE === 'multi' && (!phone || info))) { S.reminded[role] = 1; call += ' ' + REMIND[role]; }
   if (MODE === 'multi') { if (!phone || info) return; return mturn(role, {call, sleep, act, power, who, active}); }
@@ -1356,7 +1351,7 @@ async function kill(list) {
   }
 }
 async function deadScreen(p, text) {
-  SFX.thud(); if (SFX.ok()) await wait(700);
+  SFX.thud(); if (SFX.ok()) await wait(1200);
   const s = say(text, 'grave');
   const html = `<p class="lead">${esc(text.split(' Sa carte')[0])}</p>${cardHTML(p.role)}`;
   if (MODE === 'multi') showAll({k: 'html', html});
@@ -1443,7 +1438,7 @@ async function loop(from = 'start') {
       if (from === 'morning') deaths = S.pending || [];
       else { checkpoint('night'); deaths = MODE === 'table' ? await tableNight() : await night(); S.pending = deaths; checkpoint('morning'); }
       S.phase = 'day'; ambientOff();
-      SFX.bell(); await wait(SFX.ok() ? 1200 : 0);
+      SFX.bell(); await wait(SFX.ok() ? 2200 : 0);
       await say(LINES.day());
       if (!deaths.length) await say(LINES.nodeath());
       else await kill(deaths);
@@ -1595,8 +1590,8 @@ function scoresHTML(sc) {
 const TITLES = {loup: 'Victoire des loups', village: 'Victoire du village', flute: 'Le flûtiste triomphe', lovers: 'Victoire des amoureux', blanc: 'Victoire du Loup Blanc', ange: "Victoire de l'Ange", none: 'Personne ne gagne'};
 async function end(w) {
   ambientOff(); SFX.heartOff();
-  if (w.w === 'loup' || w.w === 'blanc') SFX.howl(); else if (w.w === 'none') SFX.thud(); else SFX.fanfare();
-  if (SFX.ok()) await wait(1500);
+  if (w.w === 'loup' || w.w === 'blanc') SFX.pack(); else if (w.w === 'none') SFX.thud(); else SFX.fanfare();
+  if (SFX.ok()) await wait(2500);
   await say(w.t, 'grave');
   const inCouple = p => mixedCouple() && S.lovers.includes(p.id);
   const won = p => w.w === 'village' ? camp(p) === 'village' && p.role !== 'ange' && !inCouple(p)

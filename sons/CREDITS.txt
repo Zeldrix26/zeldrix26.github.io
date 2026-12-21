@@ -1,0 +1,12 @@
+Sons du jeu Loup-garou — tous sous licence CC0 1.0 (domaine public)
+https://creativecommons.org/publicdomain/zero/1.0/
+Extraits, raccourcis, normalisés et réencodés en MP3. Crédits donnés volontairement.
+
+loup.mp3      "wolf howl" par killyourpepe — https://freesound.org/people/killyourpepe/sounds/395192/
+              (repris de la liste des sons du jeu libre Stendhal, doc/sources/audio-sfx.txt)
+meute.mp3     mélange du précédent et de "werewolf howl" par NaturesTemper — https://freesound.org/people/NaturesTemper/sounds/398430/
+coq.mp3       "Rooster crowing - slightly far.wav" par Wax_vibe — https://freesound.org/people/Wax_vibe/sounds/642782/
+glas.mp3      "20220626 - Church bells - Aquileia Italy - Field-recording" par peter1955 — https://freesound.org/people/peter1955/sounds/640934/ (ralenti)
+cloches.mp3   même enregistrement de cloches, par peter1955
+coeur.mp3     "heartbeat-80bpm.wav" par loudernoises — https://freesound.org/people/loudernoises/sounds/332820/
+grillons.mp3  "Crickets chirping at Night 001" par Borgory — https://freesound.org/people/Borgory/sounds/751468/ (mis en boucle)
