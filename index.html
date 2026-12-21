@@ -723,9 +723,10 @@ function renderSetup() {
     <label class="opt"><span>Vitesse</span><input type="range" id="o-rate" min="0.7" max="1.3" step="0.05" value="${opts.rate}"></label>
     <button id="o-test" class="ghost" style="width:100%">Tester la voix</button></section>
   <section class="pane rules"><h2 style="color:var(--ink)">Comment ça se joue</h2>${RULES[opts.mode]}
-    <p class="night" style="font-size:13px">Sons : enregistrements libres de droits (CC0) de Freesound — loup : killyourpepe, NaturesTemper ; coq : Wax_vibe ; cloches : peter1955 ; cœur : loudernoises ; grillons : Borgory.</p>
-    <p>Si la page se recharge, la partie est sauvegardée : touchez « Reprendre la partie », la phase en cours recommence depuis son début. Gardez l'écran allumé.</p>
-    <p><b>Installer le jeu :</b> sur iPhone, Safari → bouton Partager → « Sur l'écran d'accueil ». Sur Android, Chrome → menu ⋮ → « Installer l'application ». Une fois ouvert deux fois avec internet, les modes à un seul téléphone marchent hors connexion (pas le mode « un téléphone par joueur »).</p></section>
+    <details><summary><b>Plus d'infos</b></summary>
+    <p>Page rechargée ? Touchez « Reprendre la partie ».</p>
+    <p>Installer : iPhone, Partager → « Sur l'écran d'accueil ». Android, menu ⋮ → « Installer ».</p>
+    <p class="night" style="font-size:13px">Sons libres de droits (CC0, Freesound) : killyourpepe, NaturesTemper, Wax_vibe, peter1955, loudernoises, Borgory.</p></details></section>
   <div class="go"><p id="err"></p><button id="start" class="big">Distribuer les cartes</button></div>`;
 
   app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { opts.mode = b.dataset.m; save(); renderSetup(); });
@@ -815,33 +816,22 @@ function renderSetup() {
 }
 
 const RULES = {
-  meneur: `<ol><li><b>Le meneur</b> ne joue pas : n'entrez que les prénoms des joueurs. Il garde le téléphone toute la partie et voit toutes les cartes (menu ☰ → « Tableau du meneur »).</li>
-    <li><b>Distribution :</b> le meneur appelle chaque joueur et lui montre l'écran avec sa carte.</li>
-    <li><b>La nuit :</b> la voix (ou le meneur, si la voix est coupée) appelle chaque rôle. Le joueur appelé ouvre les yeux et montre son choix du doigt ; le meneur le touche sur l'écran et lui montre le résultat si besoin (Voyante, Sorcière…).</li>
-    <li><b>Toucher :</b> c'est le meneur qui touche l'épaule des amoureux, du joueur volé, infecté ou charmé.</li>
-    <li><b>Rôles morts :</b> une fois la carte révélée, le rôle n'est plus appelé. Quand l'absence trahirait un secret (Renard sans flair…), la voix appelle quand même : le meneur laisse passer quelques secondes puis continue.</li>
-    <li><b>Le jour :</b> débat, vote à main levée, puis le meneur indique le résultat.</li></ol>`,
-  center: `<ol><li><b>Distribution :</b> le téléphone passe de main en main ; chacun regarde sa carte en secret.</li>
-    <li><b>La nuit :</b> tout le monde ferme les yeux. La voix appelle chaque rôle ; celui-ci ouvre les yeux, prend le téléphone au centre, agit, le repose et se rendort.</li>
-    <li><b>Rôles morts :</b> une fois la carte révélée, le rôle n'est plus appelé. La voix appelle encore, avec une attente au hasard, quand l'absence trahirait un secret (Renard qui a perdu son flair, par exemple).</li>
-    <li><b>Toucher :</b> le Voleur, Cupidon, l'Infect Père des Loups et le Joueur de flûte touchent eux-mêmes discrètement l'épaule des joueurs concernés.</li>
-    <li><b>Discrétion :</b> pendant la nuit, tapotez tous doucement la table pour couvrir les bruits.</li>
-    <li><b>Le jour :</b> débat, vote à main levée, puis une personne indique le résultat. Égalité : le Bouc émissaire meurt, sinon le Maire tranche.</li></ol>`,
-  table: `<ol><li><b>Distribution :</b> le téléphone passe de main en main ; chacun regarde sa carte en secret.</li>
-    <li><b>La nuit :</b> tout le monde ferme les yeux. Le téléphone fait <b>deux tours de table</b>. Quand on te le donne, ouvre les yeux, fais ce que l'écran te demande, puis donne-le au joueur indiqué et referme les yeux.</li>
-    <li><b>Premier tour :</b> chacun agit (pouvoirs, vote des loups). Ceux qui n'ont rien à faire désignent un suspect, pour faire comme tout le monde.</li>
-    <li><b>Second tour :</b> la Sorcière agit, et chacun lit ce qu'il a appris (amoureux, carte volée, infection, charme…).</li>
-    <li><b>Les loups</b> votent chacun leur tour et voient les votes de ceux d'avant ; la victime est celle qui a le plus de voix.</li>
-    <li><b>Voleur :</b> l'échange prend effet à la fin de la première nuit.</li>
-    <li><b>Petite Fille :</b> à chaque passage, elle voit une lettre du prénom d'un loup tiré au hasard ; si elle retombe sur le même, elle découvre la lettre suivante.</li>
-    <li><b>Le jour :</b> débat, vote à main levée, puis une personne indique le résultat.</li></ol>`,
-  multi: `<ol><li><b>Créer :</b> l'hôte crée la partie ; les autres ouvrent le même site, touchent « Rejoindre » et tapent le code de 7 caractères (ou scannent le QR code). Aucun compte n'est nécessaire.</li>
-    <li><b>Sécurité :</b> l'hôte accepte chaque arrivant et peut fermer la salle. Les cartes s'affichent seulement tant qu'on garde le doigt dessus.</li>
-    <li><b>La nuit :</b> chacun garde la tête baissée sur son propre téléphone, sans regarder celui des autres. Quand ton rôle est appelé, ton écran te propose ton action ; les autres reçoivent un écran leurre à toucher.</li>
-    <li><b>Petite Fille :</b> chaque nuit, elle voit une lettre du prénom d'un loup tiré au hasard ; si elle retombe sur le même loup, elle découvre la lettre suivante.</li>
-    <li><b>Les loups</b> voient en direct qui vise qui et ont un chat entre eux. Quand toute la meute vise la même victime, un loup confirme.</li>
-    <li><b>Le jour :</b> chacun vote sur son téléphone ; les votes sont affichés à tous.</li>
-    <li><b>Connexion :</b> internet est nécessaire (idéalement le même Wi-Fi). Si un téléphone se met en veille, il se reconnecte en revenant sur la page. L'hôte peut débloquer une étape depuis le menu ☰.</li></ol>`
+  center: `<ol><li>Chacun découvre sa carte en secret.</li>
+    <li>La nuit, yeux fermés. Le rôle appelé prend le téléphone, agit, le repose.</li>
+    <li>Cupidon, Voleur, Infect, Flûte : touchez l'épaule des joueurs concernés.</li>
+    <li>Le jour : débat, vote à main levée, on indique le résultat.</li></ol>`,
+  table: `<ol><li>Chacun découvre sa carte en secret.</li>
+    <li>La nuit, le téléphone fait 2 tours de table : quand on te le donne, joue puis passe-le.</li>
+    <li>1er tour : pouvoirs et vote des loups. 2e tour : Sorcière et infos reçues.</li>
+    <li>Le jour : débat, vote à main levée, on indique le résultat.</li></ol>`,
+  meneur: `<ol><li>Le meneur ne joue pas et garde le téléphone.</li>
+    <li>Il montre sa carte à chaque joueur.</li>
+    <li>La nuit, le joueur appelé montre son choix du doigt, le meneur le touche.</li>
+    <li>Toutes les cartes : menu ☰ → « Tableau du meneur ».</li></ol>`,
+  multi: `<ol><li>L'hôte crée la partie, les autres scannent le QR code ou tapent le code.</li>
+    <li>L'hôte accepte chaque arrivant.</li>
+    <li>La nuit, chacun joue sur son téléphone, tête baissée.</li>
+    <li>Les loups votent et discutent en direct. Le jour, on vote sur son téléphone.</li></ol>`
 };
 
 /* ---------- Partie ---------- */
