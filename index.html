@@ -835,7 +835,8 @@ async function startGame() {
   const roster = MODE === 'multi' ? (syncHostSeat(), NET.seats.map(s => ({name: s.name, token: s.token}))) : names.map(n => ({name: n}));
   const deck = [];
   ORDER.forEach(k => { for (let i = 0; i < (comp[k] || 0); i++) deck.push(k); });
-  const cards = shuffle(deck);
+  // window.__DEAL : distribution imposée, utilisée uniquement par les tests automatiques
+  const cards = Array.isArray(window.__DEAL) && window.__DEAL.length === deck.length ? window.__DEAL.slice() : shuffle(deck);
   S = {
     players: roster.map((r, i) => ({id: i, name: r.name, token: r.token, role: cards[i], start: cards[i], alive: true, charmed: false, lives: 2, idiot: false})),
     inPlay: new Set(ORDER.filter(k => comp[k])), lovers: null, mayor: null, mayorElected: false,
