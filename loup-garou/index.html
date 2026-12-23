@@ -115,10 +115,14 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .scores{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}.scores li{background:var(--p2);border-radius:12px;padding:8px 12px;font-weight:800;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .scores li small{flex-basis:100%;font-weight:600;color:var(--mut);font-size:13px}.scores b{color:var(--moon)}
 .role.off{opacity:.45}
-.hold{position:relative;max-width:420px;margin:0 auto;width:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;cursor:pointer}
-.hold .hold-in{visibility:hidden}.hold.show .hold-in{visibility:visible}.hold.show .hold-cover{display:none}
-.hold-cover{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:var(--p2);border:3px dashed var(--line);border-radius:22px}
+.hold{position:relative;max-width:420px;margin:0 auto;width:100%;perspective:1400px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;cursor:pointer}
+.flip{position:relative;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .28s cubic-bezier(.3,.7,.3,1)}
+.hold.show .flip{transform:rotateY(180deg)}
+.hold-in{transform:rotateY(180deg);-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.hold-cover{position:absolute;inset:0;z-index:1;-webkit-backface-visibility:hidden;backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center;background:var(--p2);border:3px dashed var(--line);border-radius:22px}
 .hold-cover svg{width:64px;height:64px}.hold-cover b{font-size:20px}.hold-cover small{color:var(--mut);font-size:14px}
+.scr:has([data-hold]){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (prefers-reduced-motion:reduce){.flip{transition:none}}
 .joinbox{border:3px solid var(--moon)}.joinbox h2{font-size:26px}
 .codein{font-family:Arial,Helvetica,sans-serif!important;font-size:28px!important;letter-spacing:.2em}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -573,7 +577,7 @@ const alive = () => S.players.filter(p => p.alive);
 const isWolf = p => WOLFROLES.includes(p.role) || !!p.infected || !!p.dogWolf || !!p.feral;
 const camp = p => p.role === 'loupblanc' ? 'blanc' : p.role === 'flute' ? 'flute' : isWolf(p) ? 'loup' : 'village';
 // Carte secrète : visible seulement tant qu'on garde le doigt dessus (contre les regards du voisin).
-const secretCard = (role, extra = '') => `<div class="hold" data-hold tabindex="0" aria-label="Maintiens pour voir la carte"><div class="hold-cover">${icon('lune', 'night')}<b>Maintiens ton doigt ici</b><small>La carte s'affiche tant que tu appuies. Cache l'écran aux autres.</small></div><div class="hold-in">${cardHTML(role, extra)}</div></div>`;
+const secretCard = (role, extra = '') => `<div class="hold" data-hold tabindex="0" aria-label="Appuie et maintiens n'importe où sur l'écran pour voir la carte"><div class="flip"><div class="hold-in">${cardHTML(role, extra)}</div><div class="hold-cover">${icon('lune', 'night')}<b>Appuie n'importe où et maintiens</b><small>La carte se retourne tant que ton doigt reste sur l'écran. Cache l'écran aux autres.</small></div></div></div>`;
 const cardHTML = (role, extra = '') => { const r = ROLES[role]; return `<div class="card" style="--c:${r.c}">${icon(role)}<h2>${esc(r.n)}</h2><div class="team">${TEAM[r.team]}</div><p>${esc(r.d)}</p>${extra}</div>`; };
 const tagSelf = me => i => i === me.id ? 'toi' : '';
 
@@ -1796,10 +1800,14 @@ try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || loc
 // Gestes de la carte secrète (délégués : marchent pour tous les écrans, y compris ceux reçus par le réseau)
 {
   const hideAll = () => document.querySelectorAll('.hold.show').forEach(h => h.classList.remove('show'));
-  document.addEventListener('pointerdown', e => { const h = e.target.closest && e.target.closest('[data-hold]'); if (h) { h.classList.add('show'); } });
+  document.addEventListener('pointerdown', e => {
+    const hs = app.querySelectorAll('[data-hold]'); if (!hs.length || !$('#menu').hidden) return;
+    if (e.target.closest && e.target.closest('button,a,input,select,textarea,summary,label')) return;
+    hs.forEach(h => h.classList.add('show'));
+  });
   ['pointerup', 'pointercancel', 'blur'].forEach(t => (t === 'blur' ? window : document).addEventListener(t, hideAll));
   document.addEventListener('visibilitychange', hideAll);
-  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-hold]')) e.preventDefault(); });
+  document.addEventListener('contextmenu', e => { if (app.querySelector('[data-hold]')) e.preventDefault(); });
   document.addEventListener('keydown', e => { const h = document.activeElement; if (h && h.matches && h.matches('[data-hold]') && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); h.classList.add('show'); } });
   document.addEventListener('keyup', hideAll);
 }
