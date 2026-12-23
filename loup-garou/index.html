@@ -239,7 +239,7 @@ const ORD = ['', 'première', 'deuxième', 'troisième', 'quatrième', 'cinquiè
 const QS = new URLSearchParams(location.search);
 let names = store.get('names', []);
 let comp = store.get('comp', {});
-let opts = Object.assign({sfx:true, ambient:true, captain:true, debate:4, rate:1, voice:'', speech:true, mode:'center', hostName:'', hostPlays:true}, store.get('opts', {}));
+let opts = Object.assign({botTalk:'accuse', botLv:{}, sfx:true, ambient:true, captain:true, debate:4, rate:1, voice:'', speech:true, mode:'center', hostName:'', hostPlays:true}, store.get('opts', {}));
 const save = () => { store.set('names', names); store.set('comp', comp); store.set('opts', opts); };
 window.claude?.hot?.snapshot?.(() => ({names, comp, opts}));
 let MODE = opts.mode;
@@ -321,6 +321,7 @@ function say(text, mood) {
     const fin = () => { if (done) return; done = true; if (g === GID) setTimeout(res, T(350)); };
     if (FAST || !opts.speech || !('speechSynthesis' in window)) { setTimeout(fin, T(900 + text.length * 55)); return; }
     const m = MOODS[mood || (S && S.phase === 'night' ? 'night' : 'day')] || MOODS.day;
+    text = text.replace(/🤖\s*/g, '');
     const parts = (text.match(/[^.!?…:]+[.!?…:]*\s*/g) || [text]).map(x => x.trim()).filter(Boolean);
     let i = 0;
     const next = () => {
@@ -427,11 +428,13 @@ function chatLog(spec) {
   log.scrollTop = log.scrollHeight;
 }
 function liveOpen(pid, spec, onEv) {
+  if (S && P(pid) && P(pid).bot) return;
   if (pid === HOST.pid) return renderLive(spec, onEv, -1);
   const s = seatOf(pid); if (!s) return;
   const rid = ++NET.rid; s.cur = {rid, spec, res: null, live: onEv}; sendSeat(s, {t: 'scr', rid, spec});
 }
 function liveUpd(pid, spec) {
+  if (S && P(pid) && P(pid).bot) return;
   if (pid === HOST.pid) { if (LIVE.rid === -1) updateLive(spec); return; }
   const s = seatOf(pid); if (!s || !s.cur || !s.cur.live) return;
   s.cur.spec = spec; sendSeat(s, {t: 'upd', rid: s.cur.rid, spec});
@@ -451,6 +454,9 @@ function wolfLive(targets) {
   const wolves = alive().filter(isWolf), g = GID;
   const chat = S.wolfChat = S.wolfChat || [];
   const votes = {}; let done = null;
+  const humanW = wolves.filter(w => !w.bot), botW = wolves.filter(w => w.bot);
+  botW.forEach(b => { const t = botWolfTarget(b, targets); if (t != null) { votes[b.name] = t; chat.push({n: b.name, t: `Je propose ${P(t).name}.`}); } });
+  const botFollow = () => { const hv = humanW.map(w => votes[w.name]).filter(x => x != null); if (hv.length) botW.forEach(b => votes[b.name] = plurality(hv)); };
   const pf = alive().find(x => x.role === 'petitefille');
   if (pf && !S.powersLost) { const h = pfPeek(wolves); if (h) show(pf.id, {k: 'html', html: h}); }
   return new Promise(res => {
@@ -461,7 +467,7 @@ function wolfLive(targets) {
     const finish = t => { if (done !== null) return; done = t == null ? -1 : t; S.liveForce = null; push(); setTimeout(() => { if (g === GID) res(t == null ? null : t); }, T(2500)); };
     const onEv = w => e => {
       if (done !== null || !e || g !== GID) return;
-      if (typeof e.vote === 'number' && targets.includes(e.vote)) votes[w.name] = e.vote;
+      if (typeof e.vote === 'number' && targets.includes(e.vote)) { votes[w.name] = e.vote; botFollow(); }
       else if (typeof e.msg === 'string' && e.msg.trim()) { if (Date.now() - (w._lastMsg || 0) < 800) return; w._lastMsg = Date.now(); chat.push({n: w.name, t: e.msg.trim().slice(0, 200)}); if (chat.length > 100) chat.shift(); }
       else if (e.confirm != null && agreed() != null && e.confirm === agreed()) return finish(agreed());
       else return;
@@ -470,10 +476,99 @@ function wolfLive(targets) {
     S.liveForce = () => { const vs = Object.values(votes); finish(vs.length ? plurality(vs) : null); };
     wolves.forEach(w => liveOpen(w.id, view(w), onEv(w)));
     if (!targets.length) finish(null);
+    else if (!humanW.length) setTimeout(() => finish(votes[botW[0].name] ?? null), T(rnd(4000, 8000)));
   });
 }
 
 const P = id => S.players.find(p => p.id === id);
+/* ---------- Bots ---------- */
+const BOT_NAMES = ['Arthur', 'Bérénice', 'Gaspard', 'Hortense', 'Lucien', 'Margot', 'Octave', 'Rosalie', 'Valentin', 'Zélie', 'Barnabé', 'Philomène', 'Anatole', 'Clémence', 'Firmin', 'Léonie'];
+const isBotName = n => /^🤖/.test(n);
+const nm = p => p.name.replace(/^🤖\s*/, '');
+const mem = p => (p.mem = p.mem || {wolves: [], safe: [], sus: {}});
+const LV = {simple: 'simple', ruse: 'rusé'};
+function newBotName(taken) { const free = BOT_NAMES.filter(n => !taken.some(t => t.toLowerCase() === ('🤖 ' + n).toLowerCase())); return '🤖 ' + (free[0] || 'Bot ' + (taken.length + 1)); }
+// Cible préférée d'un bot (vote, accusation, tir du Chasseur…)
+function botTarget(p, ids) {
+  const m = mem(p), lov = S.lovers && S.lovers.includes(p.id) ? S.lovers.find(i => i !== p.id) : null;
+  let pool = ids.filter(i => i !== p.id && i !== lov && P(i) && P(i).alive);
+  if (!pool.length) return null;
+  S.accCount = S.accCount || {};
+  if (isWolf(p)) {
+    const non = pool.filter(i => !isWolf(P(i))); if (non.length) pool = non;
+    if (p.bot === 'ruse') {
+      const threats = pool.filter(i => (S.dayAcc || []).some(a => a.by === i && P(a.t) && isWolf(P(a.t))));
+      if (threats.length) return pickOne(threats);
+      const acc = pool.filter(i => S.accCount[i]); if (acc.length) return acc.sort((a, b) => S.accCount[b] - S.accCount[a])[0];
+    }
+    return pickOne(pool);
+  }
+  const known = pool.filter(i => m.wolves.includes(i)); if (known.length) return known[0];
+  const notSafe = pool.filter(i => !m.safe.includes(i)); if (notSafe.length) pool = notSafe;
+  if (p.bot === 'ruse') { const sc = i => (m.sus[i] || 0) * 2 + (S.accCount[i] || 0); const best = Math.max(...pool.map(sc)); if (best > 0) return pickOne(pool.filter(i => sc(i) === best)); }
+  return pickOne(pool);
+}
+function botWolfTarget(p, targets) {
+  if (!targets.length) return null;
+  if (p.bot === 'ruse') { const threats = targets.filter(i => (S.dayAcc || []).some(a => a.by === i && P(a.t) && isWolf(P(a.t)))); if (threats.length) return pickOne(threats); }
+  return pickOne(targets);
+}
+// Réponse automatique d'un bot à un écran (choix de joueurs ou boutons)
+async function botAsk(p, spec) {
+  if (S.phase === 'night' && !FAST && MODE === 'multi') await new Promise(r => setTimeout(r, rnd(2500, 7000)));
+  const ruse = p.bot === 'ruse', ch = (a, k) => a.slice().sort(() => Math.random() - .5).slice(0, k);
+  if (spec.k === 'pick') {
+    const ids = spec.items.map(i => i.id), n = Math.min(spec.n || 1, ids.length), t = spec.title || '';
+    const one = id => id == null ? [] : [id];
+    if (/votes-tu|abats-tu|qui est éliminé|marques-tu/.test(t)) { const tg = botTarget(p, ids); return tg != null ? [tg] : (spec.none ? [] : ch(ids, 1)); }
+    if (/élis-tu Maire|nouveau Maire/.test(t)) {
+      const m = mem(p), others = ids.filter(i => i !== p.id);
+      if (ids.includes(p.id) && Math.random() < .15) return [p.id];
+      if (isWolf(p)) { const allies = others.filter(i => isWolf(P(i))); if (allies.length && Math.random() < .5) return ch(allies, 1); }
+      const safe = others.filter(i => m.safe.includes(i)); if (safe.length) return ch(safe, 1);
+      const ok2 = others.filter(i => !m.wolves.includes(i)); return ch(ok2.length ? ok2 : ids, 1);
+    }
+    if (/carte veux-tu voir/.test(t)) { const m = mem(p), unk = ids.filter(i => !m.safe.includes(i) && !m.wolves.includes(i)); const pool = unk.length ? unk : ids; if (ruse) { const s2 = pool.filter(i => (S.accCount || {})[i]); if (s2.length) return [s2.sort((a, b) => S.accCount[b] - S.accCount[a])[0]]; } return ch(pool, 1); }
+    if (/protèges-tu/.test(t)) { const m = mem(p); const safe = ids.filter(i => m.safe.includes(i)); return ruse && Math.random() < .5 && ids.includes(p.id) ? [p.id] : ch(safe.length ? safe : ids, 1); }
+    if (/empoisonnes-tu/.test(t)) { const w = ids.filter(i => mem(p).wolves.includes(i)); if (w.length) return [w[0]]; const tg = botTarget(p, ids); return tg != null && Math.random() < (ruse ? .2 : .4) ? [tg] : []; }
+    if (/échanges-tu/.test(t)) return Math.random() < .5 ? ch(ids, 1) : [];
+    if (/amoureux/.test(t)) return Math.random() < .3 && ids.includes(p.id) ? [p.id, ...ch(ids.filter(i => i !== p.id), 1)] : ch(ids, 2);
+    if (/Loup-Garou élimines-tu/.test(t)) return Math.random() < .5 ? ch(ids, 1) : [];
+    if (/dévorez|victime de plus/.test(t)) return one(botWolfTarget(p, ids));
+    return spec.none && Math.random() < .2 ? [] : ch(ids, n);
+  }
+  const ks = (spec.btns || []).map(b => b.a);
+  if (ks.some(k => /^sv/.test(k)) || ks.includes('death')) { // Sorcière
+    const N = S.tonight || {}; mem(p).witch = mem(p).witch || {};
+    if (mem(p).witch[S.night]) return 'end';
+    mem(p).witch[S.night] = 1;
+    const sv = ks.find(k => /^sv/.test(k));
+    if (sv) { const v = P(+sv.slice(2)); const save = v && !mem(p).wolves.includes(v.id) && (v.id === p.id || Math.random() < (ruse ? (S.night === 1 ? .3 : .7) : .5)); if (save) { mem(p).witch[S.night] = 0; return sv; } }
+    if (ks.includes('death') && (mem(p).wolves.some(i => P(i).alive) || Math.random() < (ruse ? .1 : .2))) return 'death';
+    return 'end';
+  }
+  if (ks.includes('w')) return Math.random() < .35 ? 'w' : 'v';
+  if (ks.includes('inf')) return Math.random() < (ruse ? (S.night >= 2 ? .6 : .3) : .4) ? 'inf' : 'eat';
+  if (ks.includes('yes')) return Math.random() < .2 ? 'yes' : 'no';
+  return ks.includes('ok') ? 'ok' : ks[0];
+}
+const ACCUSE = [(a, t) => `${a} trouve ${t} bien silencieux…`, (a, t) => `${a} : « ${t}, tu caches quelque chose. »`, (a, t) => `${a} soupçonne ${t}.`, (a, t) => `${a} : « Je ne fais pas confiance à ${t}. »`, (a, t) => `${a} : « Et si c'était ${t} ? »`];
+const SURE = [(a, t) => `${a} : « J'en suis certain : ${t} est un loup ! »`, (a, t) => `${a} : « J'ai vu clair dans le jeu de ${t}. »`];
+const DEFEND = [(t, a) => `${t} : « Moi ? Je suis innocent ! »`, (t, a) => `${t} : « Ridicule. ${a} essaie de détourner l'attention. »`, (t, a) => `${t} : « Tu te trompes, ${a}. »`];
+const MOURN = [(a, d) => `${a} : « Pauvre ${d}… »`, (a, d) => `${a} : « Ça ne m'étonne pas. »`, (a, d) => `${a} : « Qui sera le prochain ? »`];
+async function botTalk() {
+  const bots = shuffle(alive().filter(p => p.bot)); S.dayAcc = []; S.accCount = S.accCount || {};
+  for (const b of bots) {
+    const t = botTarget(b, alive().map(x => x.id)); if (t == null) continue;
+    const sure = mem(b).wolves.includes(t);
+    S.accCount[t] = (S.accCount[t] || 0) + 1; S.dayAcc.push({by: b.id, t});
+    alive().filter(x => x.bot && x !== b && !isWolf(x)).forEach(x => { if (b.bot === 'ruse' || Math.random() < .5) mem(x).sus[t] = (mem(x).sus[t] || 0) + (sure ? 2 : .5); });
+    await say(pickOne(sure ? SURE : ACCUSE)(b.name, P(t).name));
+    if (opts.botTalk === 'react' && P(t).bot) await say(pickOne(DEFEND)(P(t).name, b.name));
+  }
+}
+function botVotesHTML(votes) { return votes.length ? `<p class="night" style="font-size:15px">Votes des bots : ${votes.map(v => `${esc(nm(v.v))} → ${esc(P(v.t).name)}`).join(' · ')}</p>` : ''; }
+
 const alive = () => S.players.filter(p => p.alive);
 const isWolf = p => WOLFROLES.includes(p.role) || !!p.infected || !!p.dogWolf || !!p.feral;
 const camp = p => p.role === 'loupblanc' ? 'blanc' : p.role === 'flute' ? 'flute' : isWolf(p) ? 'loup' : 'village';
@@ -483,8 +578,8 @@ const cardHTML = (role, extra = '') => { const r = ROLES[role]; return `<div cla
 const tagSelf = me => i => i === me.id ? 'toi' : '';
 
 // Routage : en mode multi, l'écran va sur le téléphone du joueur concerné.
-function ask(pid, spec) { return (MODE !== 'multi' || pid == null || pid === HOST.pid) ? screenLocal(spec) : remoteAsk(pid, spec); }
-function show(pid, spec) { if (MODE !== 'multi' || pid == null || pid === HOST.pid) screenLocal(spec); else remoteShow(pid, spec); }
+function ask(pid, spec) { if (pid != null && S && P(pid) && P(pid).bot) return botAsk(P(pid), spec); return (MODE !== 'multi' || pid == null || pid === HOST.pid) ? screenLocal(spec) : remoteAsk(pid, spec); }
+function show(pid, spec) { if (pid != null && S && P(pid) && P(pid).bot) return; if (MODE !== 'multi' || pid == null || pid === HOST.pid) screenLocal(spec); else remoteShow(pid, spec); }
 const askOk = (pid, html, label = 'Terminé') => ask(pid, {k: 'html', html, btns: [{a: 'ok', l: label}]});
 const askBtns = (pid, html, btns) => ask(pid, {k: 'html', html, btns});
 const ok = (html, label) => askOk(null, html, label);
@@ -655,6 +750,7 @@ function suggest() {
   c.villageois = Math.max(0, n - used);
   comp = c;
 }
+const TOUCH_ROLES = ['cupidon', 'voleur', 'infect', 'flute'];
 const availRole = k => !ROLES[k].modes || ROLES[k].modes.includes(opts.mode);
 function problems() {
   if (opts.mode === 'multi') {
@@ -669,11 +765,16 @@ function problems() {
   if (new Set(low).size !== low.length) return 'Deux joueurs ont le même prénom : différenciez-les.';
   const t = totalCards();
   if (t !== n) return (t < n ? `Il manque ${n - t} carte${n - t > 1 ? 's' : ''}` : `${t - n} carte${t - n > 1 ? 's' : ''} en trop`) + ` : il faut une carte par joueur (${n}).`;
+  const nBots = nm2 => nm2.filter(isBotName).length, bots = nBots(nm), humans = n - bots;
+  if (bots && opts.mode === 'table') return 'Les bots ne sont pas disponibles en mode « tour de table ». Retirez-les ou changez de mode.';
+  if (bots && !humans) return 'Il faut au moins un joueur humain.';
+  const touchN = TOUCH_ROLES.reduce((a, k) => a + (comp[k] || 0), 0);
+  if (bots && opts.mode === 'center' && touchN > humans) return `Au centre, Cupidon, le Voleur, l'Infect et le Joueur de flûte doivent être joués par des humains (ils touchent l'épaule des joueurs) : il faut au moins ${touchN} humains, ou retirez ces rôles.`;
   const off = ORDER.find(k => comp[k] && !availRole(k));
   if (off) return `${rn(off)} : rôle disponible seulement en mode « avec un meneur » ou « un téléphone par joueur ». Retirez-le ou changez de mode.`;
   if (eaters < 1) return 'Il faut au moins un Loup-Garou (simple, Infect Père des Loups ou Grand Méchant Loup).';
   if (wolves >= n / 2) return 'Trop de Loups-Garous : ils doivent être moins de la moitié des joueurs.';
-  if (opts.mode === 'multi' && NET.seats.some(s => s.token !== 'host' && !(s.conn && s.conn.open))) return 'Un joueur est déconnecté : attends son retour ou retire-le.';
+  if (opts.mode === 'multi' && NET.seats.some(s => s.token !== 'host' && !s.bot && !(s.conn && s.conn.open))) return 'Un joueur est déconnecté : attends son retour ou retire-le.';
   return '';
 }
 function fillVoices(s) {
@@ -708,13 +809,15 @@ function renderSetup() {
   ${multi ? `<section class="pane" id="lobby"></section>` : `<section class="pane"><h2>Joueurs <small id="pc" class="night"></small></h2>
     <p class="night" style="font-size:15px">Entrez les joueurs <b>dans l'ordre où ils sont assis</b>, en tournant dans le sens des aiguilles d'une montre. La flèche ← avance un joueur d'une place.</p>
     <form id="addf"><input id="pname" placeholder="Prénom du joueur" maxlength="18" autocomplete="off" enterkeyhint="done" aria-label="Prénom du joueur"><button>Ajouter</button></form>
-    <ol id="plist" class="seats"></ol></section>`}
+    <ol id="plist" class="seats"></ol>
+    <div class="row" style="margin-top:10px"><button class="ghost" data-bot="simple">＋ Bot simple</button><button class="ghost" data-bot="ruse">＋ Bot rusé</button></div></section>`}
   <section class="pane"><h2>Cartes</h2><p id="cstat" class="night"></p>
     <button id="auto" class="ghost" style="width:100%;margin-bottom:6px">Composition conseillée</button>
     <h3 style="margin-top:14px;font-size:20px">Jeu de base</h3><div id="r-base"></div>
     <h3 style="margin-top:14px;font-size:20px">Autres personnages</h3><div id="r-ext"></div></section>
   <section class="pane"><h2>Options</h2>
     <label class="opt"><span>Élire un Maire (sa voix compte double)</span><input type="checkbox" id="o-cap" ${opts.captain ? 'checked' : ''}></label>
+    <label class="opt"><span>Paroles des bots</span><select id="o-btalk"><option value="accuse" ${opts.botTalk !== 'react' ? 'selected' : ''}>Une accusation par jour</option><option value="react" ${opts.botTalk === 'react' ? 'selected' : ''}>Accusations et réactions</option></select></label>
     <label class="opt"><span>Durée du débat</span><select id="o-deb">${[2,3,4,5,6,8,10,0].map(m => `<option value="${m}" ${opts.debate == m ? 'selected' : ''}>${m ? m + ' minutes' : 'Illimitée'}</option>`).join('')}</select></label>
     <label class="opt"><span>Voix du narrateur</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
     <label class="opt"><span>Ambiance sonore la nuit (grillons)</span><input type="checkbox" id="o-amb" ${opts.ambient ? 'checked' : ''}></label>
@@ -739,7 +842,7 @@ function renderSetup() {
   const seatList = (arr, label, reorder, remove) => arr.map((n, i) => `<li>${i ? `<button data-u="${i}" aria-label="Avancer ${esc(label(n))}">←</button>` : ''}<span>${i + 1}. ${esc(label(n))}</span>${remove(n) ? `<button data-i="${i}" aria-label="Retirer ${esc(label(n))}">×</button>` : ''}</li>`).join('');
   const drawPlayers = () => {
     if (multi) return drawLobby();
-    $('#plist').innerHTML = seatList(names, n => n, true, () => true);
+    $('#plist').innerHTML = seatList(names, n => isBotName(n) ? `${n} · ${LV[opts.botLv[n] || 'simple']}` : n, true, () => true);
     $('#pc').textContent = names.length ? `· ${names.length}` : '';
     $('#plist').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { names.splice(+b.dataset.i, 1); save(); drawPlayers(); drawRoles(); });
     $('#plist').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const i = +b.dataset.u; [names[i - 1], names[i]] = [names[i], names[i - 1]]; save(); drawPlayers(); });
@@ -774,7 +877,9 @@ function renderSetup() {
         <button id="qall" class="ghost" style="width:100%;margin-top:8px">Tout accepter</button>` : ''}
       <h3 style="margin-top:14px;font-size:20px">Joueurs acceptés · ${NET.seats.length}</h3>
       <p class="night" style="font-size:14px">Mets-les dans l'ordre où ils sont assis (sens des aiguilles d'une montre) avec ←.</p>
-      <ol class="seats" id="slist">${seatList(NET.seats, s => s.name + (s.token === 'host' ? ' (toi)' : s.conn && s.conn.open ? '' : ' (déconnecté)'), true, s => s.token !== 'host')}</ol>`;
+      <ol class="seats" id="slist">${seatList(NET.seats, s => s.name + (s.token === 'host' ? ' (toi)' : s.bot ? ' · ' + LV[s.bot] : s.conn && s.conn.open ? '' : ' (déconnecté)'), true, s => s.token !== 'host')}</ol>
+      <div class="row" style="margin-top:10px"><button class="ghost" data-bot="simple">＋ Bot simple</button><button class="ghost" data-bot="ruse">＋ Bot rusé</button></div>`;
+    app.querySelectorAll('#lobby [data-bot]').forEach(b => b.onclick = () => { const n2 = newBotName(NET.seats.map(x => x.name)); NET.seats.push({token: 'bot-' + Math.random().toString(36).slice(2), name: n2, bot: b.dataset.bot, conn: null, cur: null}); drawLobby(); drawRoles(); });
     needQR().then(() => { const q = qrcode(0, 'M'); q.addData(link); q.make(); const el = $('#qr'); if (el) el.innerHTML = `<img alt="QR code pour rejoindre la partie ${NET.code}" src="${q.createDataURL(8, 3)}">`; }).catch(() => {});
     $('#cp').onclick = () => { try { navigator.clipboard.writeText(link).then(() => $('#cp').textContent = 'Lien copié', () => {}); } catch (e) {} };
     $('#h-play').onchange = e => { opts.hostPlays = e.target.checked; save(); drawLobby(); drawRoles(); };
@@ -801,9 +906,14 @@ function renderSetup() {
     const pb = problems(); $('#err').textContent = pb || 'Tout est prêt.'; $('#err').className = pb ? '' : 'ok';
     $('#start').disabled = !!pb;
   };
+  app.querySelectorAll('[data-bot]').forEach(b => b.onclick = () => {
+    if (multi) { if (!NET.host) return; const n2 = newBotName(NET.seats.map(x => x.name)); NET.seats.push({token: 'bot-' + Math.random().toString(36).slice(2), name: n2, bot: b.dataset.bot, conn: null, cur: null}); lobbyRefresh(); return; }
+    if (names.length >= 30) return; const n2 = newBotName(names); names.push(n2); opts.botLv[n2] = b.dataset.bot; save(); drawPlayers(); drawRoles();
+  });
   if (!multi) $('#addf').onsubmit = e => { e.preventDefault(); const v = $('#pname').value.trim(); if (!v || names.length >= 30) return; names.push(v); $('#pname').value = ''; save(); drawPlayers(); drawRoles(); $('#pname').focus(); };
   $('#auto').onclick = () => { suggest(); save(); drawRoles(); };
   $('#o-cap').onchange = e => { opts.captain = e.target.checked; save(); };
+  $('#o-btalk').onchange = e => { opts.botTalk = e.target.value; save(); };
   $('#o-deb').onchange = e => { opts.debate = +e.target.value; save(); };
   $('#o-sp').onchange = e => { opts.speech = e.target.checked; save(); };
   $('#o-amb').onchange = e => { opts.ambient = e.target.checked; save(); };
@@ -844,7 +954,7 @@ const SAVE = 'save';
 function checkpoint(phase) {
   if (!S) return;
   try { store.set(SAVE, {t: Date.now(), mode: MODE, phase, S: {...S, inPlay: [...S.inPlay], liveForce: null, tonight: null}, code: NET.host ? NET.code : null,
-    seats: MODE === 'multi' ? NET.seats.map(x => ({token: x.token, name: x.name})) : null, hostPid: HOST.pid}); } catch (e) {}
+    seats: MODE === 'multi' ? NET.seats.map(x => ({token: x.token, name: x.name, bot: x.bot || null})) : null, hostPid: HOST.pid}); } catch (e) {}
 }
 const clearSave = () => store.set(SAVE, null);
 function savedGame() { const sv = store.get(SAVE, null); return sv && sv.S && Date.now() - (sv.t || 0) < 24 * 3600e3 ? sv : null; }
@@ -854,7 +964,7 @@ async function resumeGame(sv) {
   HOST.pid = sv.hostPid ?? null;
   $('#mbtn').classList.add('on'); lockScreen();
   if (MODE === 'multi') {
-    NET.seats = (sv.seats || []).map(x => ({token: x.token, name: x.name, conn: null, cur: null}));
+    NET.seats = (sv.seats || []).map(x => ({token: x.token, name: x.name, bot: x.bot || null, conn: null, cur: null}));
     RT++; app.innerHTML = `<div class="scr">${icon('lune', 'sym night')}<h2>Reprise de la partie ${esc(sv.code || '')}…</h2><p class="lead">Les téléphones des joueurs se reconnectent tout seuls s'ils ont gardé la page ouverte. Sinon, ils touchent « Revenir dans la partie ».</p></div>`;
     try { if (!NET.host || NET.code !== sv.code) await hostOpen(0, sv.code); }
     catch (e) { app.innerHTML = `<div class="scr"><h2>Impossible de rouvrir la partie</h2><p class="lead">Vérifie ta connexion internet, puis réessaie.</p><button id="rt" class="big">Réessayer</button><button id="rb" class="ghost">Retour</button></div>`; $('#rt').onclick = () => resumeGame(sv); $('#rb').onclick = () => renderSetup(); return; }
@@ -864,13 +974,15 @@ async function resumeGame(sv) {
 async function startGame() {
   GID++; MODE = opts.mode;
   if (MODE === 'multi') NET.pending.slice().forEach(refusePending);
-  const roster = MODE === 'multi' ? (syncHostSeat(), NET.seats.map(s => ({name: s.name, token: s.token}))) : names.map(n => ({name: n}));
+  const roster = MODE === 'multi' ? (syncHostSeat(), NET.seats.map(s => ({name: s.name, token: s.token, bot: s.bot || null}))) : names.map(n => ({name: n, bot: isBotName(n) ? (opts.botLv[n] || 'simple') : null}));
   const deck = [];
   ORDER.forEach(k => { for (let i = 0; i < (comp[k] || 0); i++) deck.push(k); });
   // window.__DEAL : distribution imposée, utilisée uniquement par les tests automatiques
   const cards = Array.isArray(window.__DEAL) && window.__DEAL.length === deck.length ? window.__DEAL.slice() : shuffle(deck);
+  // Au centre, un bot ne peut pas toucher l'épaule d'un joueur : ces rôles vont aux humains.
+  if (MODE === 'center' && !Array.isArray(window.__DEAL)) roster.forEach((r, i) => { if (r.bot && TOUCH_ROLES.includes(cards[i])) { const j = roster.findIndex((h, k) => !h.bot && !TOUCH_ROLES.includes(cards[k])); if (j >= 0) [cards[i], cards[j]] = [cards[j], cards[i]]; } });
   S = {
-    players: roster.map((r, i) => ({id: i, name: r.name, token: r.token, role: cards[i], start: cards[i], alive: true, charmed: false, lives: 2, idiot: false})),
+    players: roster.map((r, i) => ({id: i, name: r.name, token: r.token, bot: r.bot || null, role: cards[i], start: cards[i], alive: true, charmed: false, lives: 2, idiot: false})),
     inPlay: new Set(ORDER.filter(k => comp[k])), lovers: null, mayor: null, mayorElected: false,
     potion: {life: true, death: true}, salvLast: null, crow: null, powersLost: false, night: 0, log: [], notes: {}, phase: 'day', tk: 0,
     robbed: null, model: null, foxPower: true, infectUsed: false, wolfDied: false, rust: null, firstVote: false, angeWon: null, judgeUsed: false, deadChat: [], wolfChat: []
@@ -893,6 +1005,7 @@ async function distribute() {
     return;
   }
   for (const p of S.players) {
+    if (p.bot) continue;
     await ui(MODE === 'meneur' ? `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Meneur, appelle</p><h1>${esc(p.name)}</h1><p class="night">Montre-lui l'écran, à lui seul.</p><button data-a="go" class="big">Montrer la carte de ${esc(p.name)}</button></div>`
       : `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Passe le téléphone à</p><h1>${esc(p.name)}</h1><p class="night">Les autres ne regardent pas l'écran.</p><button data-a="go" class="big">Je suis ${esc(p.name)} : voir ma carte</button></div>`);
     await ui(`<div class="scr"><p class="lead">${esc(p.name)}, ta carte :</p>${secretCard(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}<button data-a="ok" class="big moon">J'ai retenu, cacher ma carte</button></div>`);
@@ -1014,8 +1127,12 @@ async function turn(role, {call, sleep, act, power = true, phone = true, who = n
     const actor = who ? who() : alive().find(p => p.role === role);
     const real = active && !!actor && !(power && S.powersLost && ROLES[role].team === 'village');
     const head = `<div style="color:${ROLES[role].c}">${icon(role, 'sym')}</div><h2>${roleTitle(role)}</h2>`;
-    if (!phone) { await ui(`<div class="scr">${head}<p class="lead">Laisse-leur quelques secondes pour se reconnaître.</p><button data-a="ok" class="big moon">Continuer</button></div>`); await say(sleep); return; }
-    if (real) {
+    if (!phone) { await ui(`<div class="scr">${head}${groupInfo(role)}<p class="lead">Laisse-leur quelques secondes pour se reconnaître.</p><button data-a="ok" class="big moon">Continuer</button></div>`); await say(sleep); return; }
+    if (real && actor.bot) {
+      await ui(`<div class="scr">${head}<p class="lead"><b>${esc(actor.name)}</b> est un bot : il joue tout seul.</p></div>`, {}, rnd(2500, 4500));
+      await act(actor);
+      await ui(`<div class="scr">${head}<p class="lead">${esc(actor.name)} a joué.</p><button data-a="ok" class="big moon">Continuer</button></div>`);
+    } else if (real) {
       const nm = role === 'loup' ? alive().filter(isWolf).map(x => x.name).join(', ') : actor.name;
       await ui(`<div class="scr">${head}<p class="lead">${role === 'loup' ? 'Ce sont' : "C'est"} <b>${esc(nm)}</b>. Attends ${role === 'loup' ? 'qu\'ils te désignent leur choix' : 'son choix'}, puis touche-le sur l'écran.</p><button data-a="ok" class="big">Continuer</button></div>`);
       await act(actor);
@@ -1026,16 +1143,20 @@ async function turn(role, {call, sleep, act, power = true, phone = true, who = n
   const actor = who ? who() : alive().find(p => p.role === role);
   const real = active && !!actor && !(power && S.powersLost && ROLES[role].team === 'village');
   if (!phone) { await ui(nightHTML(role, false), {}, rnd(8000, 11000)); await say(sleep); return; }
-  const r = await ui(nightHTML(role, true), {}, real ? 0 : rnd(9000, 17000));
+  const botTurn = real && actor.bot;
+  const r = await ui(nightHTML(role, true), {}, real && !botTurn ? 0 : rnd(9000, 17000));
+  if (botTurn) await act(actor);
   if (r === 'me') {
-    if (real) await act(actor);
+    if (real && !botTurn) await act(actor);
     else await ui(`<div class="scr"><h2>Rien à faire</h2><p class="lead">Personne ne peut agir à ce tour. Repose le téléphone et ferme les yeux.</p><button data-a="ok" class="big moon">Reposer le téléphone</button></div>`, {}, 6000);
   }
   await ui(`<div class="scr">${icon('lune', 'sym night')}<p class="lead">Repose le téléphone au centre et ferme les yeux.</p></div>`, {}, 2500);
   await say(sleep);
 }
 const roleTitle = role => role === 'loup' ? 'Les Loups-Garous' : role === 'soeur' ? 'Les Sœurs' : role === 'frere' ? 'Les Frères' : esc(rn(role));
-const nightHTML = (role, phone) => `<div class="scr"><div style="color:${ROLES[role].c}">${icon(role, 'sym')}</div><h2>${roleTitle(role)}</h2>${phone ? `<p class="lead">Prends le téléphone, puis touche le bouton.</p><button data-a="me" class="big">J'ai le téléphone</button>` : `<p class="lead">Les yeux ouverts, en silence…</p>`}</div>`;
+const groupInfo = role => { if (!S) return ''; const L = role === 'lovers' ? (S.lovers || []).map(P) : role === 'charmes' ? alive().filter(p => p.charmed) : (role === 'soeur' || role === 'frere') ? alive().filter(p => p.role === role) : [];
+  return L.length && L.some(p => p.bot) ? `<p class="lead"><b>${esc(L.map(p => p.name).join(role === 'lovers' ? ' ❤ ' : ', '))}</b></p>` : ''; };
+const nightHTML = (role, phone) => `<div class="scr"><div style="color:${ROLES[role].c}">${icon(role, 'sym')}</div><h2>${roleTitle(role)}</h2>${phone ? '' : groupInfo(role)}${phone ? `<p class="lead">Prends le téléphone, puis touche le bouton.</p><button data-a="me" class="big">J'ai le téléphone</button>` : `<p class="lead">Les yeux ouverts, en silence…</p>`}</div>`;
 // Mode multi : l'action s'affiche sur le téléphone de l'intéressé, les autres reçoivent un leurre.
 async function mturn(role, {call, sleep, act, power, who, active}) {
   await say(call);
@@ -1054,6 +1175,7 @@ async function mturn(role, {call, sleep, act, power, who, active}) {
 
 /* ----- Actions des rôles (communes aux trois modes) ----- */
 const C = () => MODE === 'center' || MODE === 'meneur';
+const touchBots = (ids, txt) => { const hs = ids.map(P).filter(p => !p.bot); return hs.length ? touch(hs.length === ids.length ? txt : esc(hs.map(p => p.name).join(' et '))) : 'Ce sont des bots : personne à toucher.'; };
 const touch = who => MODE === 'meneur' ? `Meneur : va toucher discrètement l'épaule ${/^des /.test(who) ? who : 'de ' + who}.` : `Repose le téléphone, puis va toucher discrètement l'épaule ${/^des /.test(who) ? who : 'de ' + who} avant de te rendormir.`;
 function doSwap(p, t) {
   const nr = t.role; t.role = 'voleur'; p.role = nr; S.robbed = t.id;
@@ -1067,7 +1189,7 @@ const A = {
     const t = P(r[0]), nr = t.role;
     if (MODE === 'table') { N.swap = {v: p.id, t: t.id}; await askOk(p.id, `<p class="lead">Tu prends la carte de ${esc(t.name)}. Tu es désormais</p>${secretCard(nr)}<p class="lead">L'échange prend effet à la fin de cette nuit : tu joueras ce rôle dès la nuit prochaine.</p>`, 'Compris'); return; }
     doSwap(p, t);
-    await askOk(p.id, `<p class="lead">Tu as pris la carte de ${esc(t.name)}. Tu es désormais</p>${secretCard(nr)}${C() ? `<p class="lead">${touch(esc(t.name))}</p>` : `<p class="lead">${esc(t.name)} est prévenu sur son téléphone.</p>`}`, C() ? "J'y vais" : 'Compris');
+    await askOk(p.id, `<p class="lead">Tu as pris la carte de ${esc(t.name)}. Tu es désormais</p>${secretCard(nr)}${C() ? `<p class="lead">${touchBots([t.id], esc(t.name))}</p>` : `<p class="lead">${esc(t.name)} est prévenu sur son téléphone.</p>`}`, C() ? "J'y vais" : 'Compris');
   },
   async chienloup(p) {
     const r = await askBtns(p.id, `${icon('chienloup', 'sym')}<h2>Quel camp choisis-tu ?</h2><p class="lead">Ce choix est définitif.</p>`, [{a: 'v', l: 'Rester fidèle au village', c: 'moon'}, {a: 'w', l: 'Devenir Loup-Garou', c: 'big'}]);
@@ -1085,7 +1207,7 @@ const A = {
     S.lovers = ids; const [a, b] = ids.map(P);
     S.log.push(`Cupidon (${p.name}) unit ${a.name} et ${b.name}.`);
     note(a, `Cupidon t'a uni à ${b.name}. Si l'un de vous meurt, l'autre meurt de chagrin.`); note(b, `Cupidon t'a uni à ${a.name}. Si l'un de vous meurt, l'autre meurt de chagrin.`);
-    await askOk(p.id, `<h2>${esc(a.name)} ❤ ${esc(b.name)}</h2><p class="lead">${C() ? touch('des deux amoureux') : MODE === 'table' ? 'Ils le découvriront au second tour de table.' : 'Ils sont prévenus sur leur téléphone.'}</p>`, C() ? "J'y vais" : 'Compris');
+    await askOk(p.id, `<h2>${esc(a.name)} ❤ ${esc(b.name)}</h2><p class="lead">${C() ? touchBots(ids, 'des deux amoureux') : MODE === 'table' ? 'Ils le découvriront au second tour de table.' : 'Ils sont prévenus sur leur téléphone.'}</p>`, C() ? "J'y vais" : 'Compris');
   },
   async salvateur(p, N) {
     const last = S.salvLast != null ? P(S.salvLast) : null;
@@ -1096,6 +1218,7 @@ const A = {
     const [id] = await pickFor(p.id, {title: 'Quelle carte veux-tu voir ?', ids: alive().filter(x => x.id !== p.id).map(x => x.id)});
     if (id == null) return;
     S.log.push(`Nuit ${S.night} : la Voyante regarde ${P(id).name} (${rn(P(id).role)}).`);
+    if (p.bot) { if (isWolf(P(id))) mem(p).wolves.push(id); else mem(p).safe.push(id); }
     await askOk(p.id, `<p class="lead">${esc(P(id).name)} est</p>${secretCard(P(id).role)}`, 'Compris');
   },
   async renard(p) {
@@ -1103,6 +1226,7 @@ const A = {
     if (!ids.length) return;
     const c = P(ids[0]), grp = [c, ...neighbors(c)], found = grp.some(isWolf);
     if (!found) S.foxPower = false;
+    if (p.bot) grp.forEach(x => { if (x === p) return; if (found) mem(p).sus[x.id] = (mem(p).sus[x.id] || 0) + 1; else mem(p).safe.push(x.id); });
     S.log.push(`Nuit ${S.night} : le Renard flaire ${grp.map(x => x.name).join(', ')} : ${found ? 'au moins un loup' : 'aucun loup, il perd son flair'}.`);
     await askOk(p.id, `${icon('renard', 'sym')}<h2>${found ? 'Ça sent le loup !' : 'Aucun loup ici'}</h2><p class="lead">${esc(grp.map(x => x.name).join(', '))} : ${found ? 'au moins un Loup-Garou parmi eux. Tu gardes ton flair.' : 'aucun Loup-Garou. Tu perds ton flair pour le reste de la partie.'}</p>`, 'Compris');
   },
@@ -1135,7 +1259,7 @@ const A = {
     if (!sel.length) return;
     sel.forEach(i => { P(i).charmed = true; note(P(i), 'Le Joueur de flûte t\'a charmé.'); });
     S.log.push(`Nuit ${S.night} : le Joueur de flûte charme ${sel.map(i => P(i).name).join(' et ')}.`);
-    await askOk(p.id, `<h2>${sel.map(i => esc(P(i).name)).join(' et ')}</h2><p class="lead">${C() ? touch(sel.map(i => esc(P(i).name)).join(' et ')) : 'Ils seront prévenus.'}</p>`, C() ? "J'y vais" : 'Compris');
+    await askOk(p.id, `<h2>${sel.map(i => esc(P(i).name)).join(' et ')}</h2><p class="lead">${C() ? touchBots(sel, sel.map(i => esc(P(i).name)).join(' et ')) : 'Ils seront prévenus.'}</p>`, C() ? "J'y vais" : 'Compris');
   },
   async corbeau(p) {
     const ids = await pickFor(p.id, {title: 'Qui marques-tu ?', lead: 'Il commencera le vote avec deux voix contre lui.', ids: alive().filter(x => x.id !== p.id).map(x => x.id), none: 'Personne'});
@@ -1145,7 +1269,7 @@ const A = {
 const wolfTargets = N => alive().filter(x => !isWolf(x) && !N.attacks.some(a => a.id === x.id)).map(x => x.id);
 function plurality(arr) { const c = {}; arr.forEach(x => c[x] = (c[x] || 0) + 1); const m = Math.max(...Object.values(c)); const top = Object.keys(c).filter(k => c[k] === m).map(Number); return top[Math.floor(Math.random() * top.length)]; }
 async function infectChoice(inf, v) {
-  const r = await askBtns(MODE === 'multi' ? inf.id : null, `${icon('infect', 'sym')}<h2>Infect Père des Loups</h2><p class="lead">Veux-tu infecter ${esc(v.name)} au lieu de le dévorer ? Il rejoindrait la meute en secret. Une seule fois dans la partie.</p>`, [{a: 'inf', l: `Infecter ${esc(v.name)}`, c: 'moon'}, {a: 'eat', l: 'Non, le dévorer', c: 'big'}]);
+  const r = await askBtns(MODE === 'multi' || inf.bot ? inf.id : null, `${icon('infect', 'sym')}<h2>Infect Père des Loups</h2><p class="lead">Veux-tu infecter ${esc(v.name)} au lieu de le dévorer ? Il rejoindrait la meute en secret. Une seule fois dans la partie.</p>`, [{a: 'inf', l: `Infecter ${esc(v.name)}`, c: 'moon'}, {a: 'eat', l: 'Non, le dévorer', c: 'big'}]);
   return r === 'inf';
 }
 function infect(v, N) {
@@ -1156,13 +1280,18 @@ function infect(v, N) {
 async function wolvesAct(N) {
   const targets = wolfTargets(N);
   let id;
+  const pack = alive().filter(isWolf), humansW = pack.filter(w => !w.bot);
   if (MODE === 'multi') id = await wolfLive(targets);
-  else [id] = await pick({title: 'Qui dévorez-vous ?', lead: 'Montrez-vous la cible du doigt avant de valider.', ids: targets, ok: 'Dévorer'});
+  else if (!humansW.length) id = botWolfTarget(pack[0], targets);
+  else {
+    const sug = pack.filter(w => w.bot).map(b => { const t = botWolfTarget(b, targets); return t == null ? '' : `${esc(nm(b))} 🤖 propose ${esc(P(t).name)}`; }).filter(Boolean);
+    [id] = await pick({title: 'Qui dévorez-vous ?', lead: `Meute : ${esc(pack.map(w => w.name).join(', '))}.${sug.length ? ' ' + sug.join(' · ') + '.' : ''} Montrez-vous la cible du doigt avant de valider.`, ids: targets, ok: 'Dévorer'});
+  }
   if (id == null) return;
   const v = P(id), inf = alive().find(x => x.role === 'infect');
   if (!S.infectUsed && inf && await infectChoice(inf, v)) {
     infect(v, N);
-    if (C()) await ok(`<h2>${esc(v.name)} est infecté</h2><p class="lead">${MODE === 'meneur' ? touch(esc(v.name)) : `Repose le téléphone. Père des Loups, va toucher discrètement l'épaule de ${esc(v.name)} avant de te rendormir.`}</p>`, "J'y vais");
+    if (C() && !v.bot && !(MODE === 'center' && inf.bot)) await ok(`<h2>${esc(v.name)} est infecté</h2><p class="lead">${MODE === 'meneur' ? touch(esc(v.name)) : `Repose le téléphone. Père des Loups, va toucher discrètement l'épaule de ${esc(v.name)} avant de te rendormir.`}</p>`, "J'y vais");
     return;
   }
   N.attacks.push({id, by: 'loups'}); S.log.push(`Nuit ${S.night} : les loups attaquent ${v.name}.`);
@@ -1185,7 +1314,7 @@ async function night() {
     await turn('voleur', {call: callM('Voleur'), sleep: 'Voleur, rendors-toi.', power: false, act: p => A.voleur(p, N)});
     await turn('vole', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Voleur vient de te toucher l'épaule, ouvre les yeux et prends le téléphone.", sleep: 'Joueur volé, rendors-toi.', power: false, info: true,
       who: () => S.robbed != null ? P(S.robbed) : null,
-      act: p => ok(`<p class="lead">${esc(p.name)}, le Voleur a pris ta carte. Ta nouvelle carte :</p>${secretCard('voleur', '<p><b>Son pouvoir ne servait que la première nuit : tu joues désormais comme un Simple Villageois.</b></p>')}`, 'Compris')});
+      act: p => askOk(p.id, `<p class="lead">${esc(p.name)}, le Voleur a pris ta carte. Ta nouvelle carte :</p>${secretCard('voleur', '<p><b>Son pouvoir ne servait que la première nuit : tu joues désormais comme un Simple Villageois.</b></p>')}`, 'Compris')});
   }
   if (n1 && has('chienloup')) await turn('chienloup', {call: callM('Chien-Loup'), sleep: 'Chien-Loup, rendors-toi.', power: false, act: p => A.chienloup(p)});
   if (n1 && has('enfant')) await turn('enfant', {call: callM('Enfant sauvage'), sleep: 'Enfant sauvage, rendors-toi.', power: false, act: p => A.enfant(p)});
@@ -1200,11 +1329,11 @@ async function night() {
   if (has('renard')) await turn('renard', {call: callM('Renard'), sleep: 'Renard, rendors-toi.', active: S.foxPower, act: p => A.renard(p)});
   await turn('loup', {
     call: MODE === 'multi' ? 'Loups-Garous, choisissez votre victime sur votre téléphone.' : MODE === 'meneur' ? (n1 ? 'Loups-Garous, ouvrez les yeux et reconnaissez-vous. Désignez votre victime au meneur.' : 'Loups-Garous, ouvrez les yeux et désignez votre victime au meneur.') : n1 ? "Loups-Garous, ouvrez les yeux et reconnaissez-vous. Mettez-vous d'accord en silence sur une victime, puis l'un de vous prend le téléphone." : pickOne(['Loups-Garous, ouvrez les yeux.', 'Un hurlement déchire la nuit. Loups-Garous, ouvrez les yeux.', 'La meute s\'éveille. Loups-Garous, ouvrez les yeux.']) + " Choisissez votre victime en silence, puis l'un de vous prend le téléphone.",
-    sleep: LINES.wolvesSleep(), power: false, who: () => alive().find(isWolf), act: () => wolvesAct(N)
+    sleep: LINES.wolvesSleep(), power: false, who: () => alive().find(w => isWolf(w) && !w.bot) || alive().find(isWolf), act: () => wolvesAct(N)
   });
   if (has('infect')) await turn('infecte', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Père des Loups vient de te toucher l'épaule, ouvre les yeux et prends le téléphone.", sleep: 'Joueur infecté, rendors-toi.', power: false, info: true,
     who: () => N.infect != null ? P(N.infect) : null,
-    act: p => ok(`<p class="lead">${esc(p.name)}, tu as été infecté : tu es désormais un <b>Loup-Garou</b>. Tu te réveilleras avec la meute dès la prochaine nuit et tu gagnes avec elle. Tu gardes ta carte et son pouvoir :</p>${secretCard(p.role)}`, 'Compris')});
+    act: p => askOk(p.id, `<p class="lead">${esc(p.name)}, tu as été infecté : tu es désormais un <b>Loup-Garou</b>. Tu te réveilleras avec la meute dès la prochaine nuit et tu gagnes avec elle. Tu gardes ta carte et son pouvoir :</p>${secretCard(p.role)}`, 'Compris')});
   if (has('gml')) await turn('gml', {call: callM('Grand Méchant Loup'), sleep: 'Grand Méchant Loup, rendors-toi.', power: false, active: !S.wolfDied, act: p => A.gml(p, N)});
   if (has('loupblanc') && !odd) await turn('loupblanc', {call: callM('Loup Blanc'), sleep: 'Loup Blanc, rendors-toi.', power: false, act: p => A.loupblanc(p, N)});
   if (has('sorciere')) await turn('sorciere', {call: callM('Sorcière'), sleep: 'Sorcière, rendors-toi.', act: p => A.sorciere(p, N)});
@@ -1402,8 +1531,19 @@ async function electMayor2() {
     if (id != null) { S.mayor = id; await say(`${top.length > 1 ? 'Égalité, le sort tranche. ' : ''}${P(id).name} est élu Maire.`); }
     return;
   }
-  await say('Le village doit d\'abord élire son Maire. Sa voix comptera double. Discutez, votez à main levée, puis indiquez l\'élu.');
-  const [id] = await pick({title: 'Qui est élu Maire ?', ids: alive().map(x => x.id), ok: 'Élire'});
+  const bv = alive().filter(p => p.bot).map(b => ({v: b, t: botAsk(b, {k: 'pick', title: 'Qui élis-tu Maire ?', items: alive().map(x => ({id: x.id}))})}));
+  for (const x of bv) x.t = (await x.t)[0];
+  const humans = alive().filter(p => !p.bot);
+  await say('Le village doit d\'abord élire son Maire. Sa voix comptera double.' + (bv.length ? ' Les bots votent : ' + bv.map(x => `${x.v.name} pour ${P(x.t).name}`).join(', ') + '.' : ''));
+  let id;
+  if (humans.length <= 1 && bv.length) {
+    const mine = humans.length ? await pick({title: 'Pour qui votes-tu ?', lead: botVotesHTML(bv.map(x => ({v: x.v, t: x.t}))), ids: alive().map(x => x.id), ok: 'Voter'}) : [];
+    const c = {}; bv.forEach(x => c[x.t] = (c[x.t] || 0) + 1); if (mine.length) c[mine[0]] = (c[mine[0]] || 0) + 1;
+    const max = Math.max(...Object.values(c)), top = Object.keys(c).filter(k => c[k] === max).map(Number); id = pickOne(top);
+  } else {
+    await say('Discutez, votez à main levée en comptant les bots, puis indiquez l\'élu.');
+    [id] = await pick({title: 'Qui est élu Maire ?', lead: botVotesHTML(bv.map(x => ({v: x.v, t: x.t}))), ids: alive().map(x => x.id), ok: 'Élire'});
+  }
   if (id != null) { S.mayor = id; await say(`${P(id).name} est élu Maire.`); }
 }
 
@@ -1433,6 +1573,7 @@ async function loop(from = 'start') {
       if (!deaths.length) await say(LINES.nodeath());
       else await kill(deaths);
       w = winner(); if (w) return end(w);
+      if (deaths.length && opts.botTalk === 'react') { const b = pickOne(alive().filter(p => p.bot).concat([null])); const d = P(deaths[0].id); if (b && d) await say(pickOne(MOURN)(b.name, d.name)); }
       checkpoint('day');
     }
     from = 'night'; S.phase = 'day';
@@ -1440,6 +1581,7 @@ async function loop(from = 'start') {
     const bear = alive().find(p => p.role === 'montreur');
     if (bear && !S.powersLost) {
       const growl = isWolf(bear) || neighbors(bear).some(isWolf);
+      alive().filter(x => x.bot && !isWolf(x)).forEach(x => neighbors(bear).forEach(n => { if (n !== x) { if (growl) mem(x).sus[n.id] = (mem(x).sus[n.id] || 0) + 1; else mem(x).safe.push(n.id); } }));
       S.log.push(`Matin ${S.night} : l'ours ${growl ? 'grogne' : 'reste silencieux'}.`);
       await say(growl ? 'Grrrr ! L\'ours du Montreur grogne.' : 'L\'ours du Montreur reste silencieux.');
     }
@@ -1472,6 +1614,7 @@ async function judgeAsk() {
     if (r === 'yes') { S.judgeUsed = true; S.log.push(`Le Juge bègue (${j.name}) provoque un second vote.`); return true; }
     return false;
   }
+  if (MODE === 'meneur' && j && j.bot) { if ((await botAsk(j, {k: 'html', btns: [{a: 'yes'}, {a: 'no'}]})) === 'yes') { S.judgeUsed = true; S.log.push(`Le Juge bègue (${j.name}) provoque un second vote.`); return true; } return false; }
   if (MODE === 'meneur' && j) {
     const r = await ui(`<div class="scr">${icon('juge', 'sym')}<h2>Juge bègue : ${esc(j.name)}</h2><p class="lead">A-t-il fait son signe pour demander un second vote ?</p><div class="row" style="flex-direction:column"><button data-a="yes" class="moon">Oui, second vote</button><button data-a="no" class="big">Non</button></div></div>`);
     if (r === 'yes') { S.judgeUsed = true; S.log.push(`Le Juge bègue (${j.name}) provoque un second vote.`); return true; }
@@ -1494,6 +1637,7 @@ async function servanteAsk(victim) {
     return r === 'yes' ? sv : null;
   }
   await say(`Avant de révéler la carte de ${victim.name} : Servante dévouée, si tu veux te dévouer, lève la main maintenant.`);
+  if (sv && sv.bot) { await wait(2500); return okSv && (await botAsk(sv, {k: 'html', btns: [{a: 'yes'}, {a: 'no'}]})) === 'yes' ? sv : null; }
   const r = await ui(`<div class="scr">${icon('servante', 'sym')}<h2>Servante dévouée</h2><p class="lead">${q}${MODE === 'meneur' && sv ? ` (C'est ${esc(sv.name)}.)` : ''}</p><div class="row" style="flex-direction:column"><button data-a="yes" class="moon">Elle se dévoue</button><button data-a="no" class="big">Personne ne se dévoue</button></div></div>`);
   if (r !== 'yes') return null;
   if (!okSv) { await ok(`<h2>Impossible</h2><p class="lead">${sv && S.lovers && S.lovers.includes(sv.id) ? 'La Servante est amoureuse : elle ne peut pas se dévouer.' : 'La Servante ne peut pas se dévouer.'}</p>`, 'Continuer'); return null; }
@@ -1501,6 +1645,7 @@ async function servanteAsk(victim) {
 }
 
 async function debate() {
+  if (alive().some(p => p.bot)) await botTalk();
   const unl = !opts.debate;
   await say(unl ? 'Place au débat, sans limite de temps. Quand vous êtes prêts, passez au vote.' : `${LINES.debate()} Vous avez ${opts.debate} minutes pour démasquer les Loups-Garous.`);
   let left = opts.debate * 60;
@@ -1527,10 +1672,26 @@ async function vote0() {
     if (top.length === 1) chosen = top[0];
   } else {
     const voters = alive().filter(p => !p.idiot).length;
-    await say('Votez à main levée. Puis indiquez sur le téléphone qui le village élimine.');
-    const tag = id => [id === S.crow ? '+2 voix (Corbeau)' : '', id === S.mayor ? 'Maire, voix double' : '', P(id).idiot ? 'ne vote plus' : ''].filter(Boolean).join(' · ');
-    const r = await pick({title: 'Qui le village élimine-t-il ?', lead: `${voters} votant${voters > 1 ? 's' : ''}${S.mayor != null ? ', le Maire compte double' : ''}.`, ids: alive().map(x => x.id), none: 'Égalité', ok: 'Éliminer', tag});
-    if (r.length) chosen = r[0];
+    const bv = alive().filter(p => p.bot && !p.idiot).map(b => ({v: b, t: botTarget(b, alive().map(x => x.id))})).filter(x => x.t != null);
+    const humans = alive().filter(p => !p.bot);
+    if (bv.length) await say('Les bots votent : ' + bv.map(x => `${x.v.name} contre ${P(x.t).name}`).join(', ') + '.');
+    if (humans.length <= 1 && bv.length) {
+      // Une seule personne (ou aucune) : le téléphone fait le compte.
+      let mine = [];
+      if (humans.length && !humans[0].idiot) mine = await pick({title: 'Contre qui votes-tu ?', lead: botVotesHTML(bv), ids: alive().filter(x => x !== humans[0]).map(x => x.id), ok: 'Voter'});
+      const score = {}, add = (id, w) => score[id] = (score[id] || 0) + w;
+      bv.forEach(x => add(x.t, x.v.id === S.mayor ? 2 : 1)); if (mine.length) add(mine[0], humans[0].id === S.mayor ? 2 : 1);
+      if (S.crow != null && P(S.crow).alive) add(S.crow, 2);
+      const max = Math.max(...Object.values(score)), top = Object.keys(score).filter(k => score[k] === max).map(Number);
+      await say('Résultat : ' + Object.keys(score).sort((a, b) => score[b] - score[a]).map(k => `${P(+k).name}, ${score[k]} voix`).join(' ; ') + '.');
+      if (top.length === 1) chosen = top[0];
+    } else {
+      await say('Votez à main levée. Puis indiquez sur le téléphone qui le village élimine.');
+      const bc = {}; bv.forEach(x => bc[x.t] = (bc[x.t] || 0) + (x.v.id === S.mayor ? 2 : 1));
+      const tag = id => [bc[id] ? `🤖 ${bc[id]} voix` : '', id === S.crow ? '+2 voix (Corbeau)' : '', id === S.mayor ? 'Maire, voix double' : '', P(id).idiot ? 'ne vote plus' : ''].filter(Boolean).join(' · ');
+      const r = await pick({title: 'Qui le village élimine-t-il ?', lead: `${voters} votant${voters > 1 ? 's' : ''}${S.mayor != null ? ', le Maire compte double' : ''}. Comptez les voix des bots avec les mains levées.${botVotesHTML(bv)}`, ids: alive().map(x => x.id), none: 'Égalité', ok: 'Éliminer', tag});
+      if (r.length) chosen = r[0];
+    }
   }
   if (chosen != null) {
     const p = P(chosen);
@@ -1540,7 +1701,7 @@ async function vote0() {
       S.log.push(`La Servante dévouée (${sv.name}) prend la place de ${p.name} et devient ${rn(taken)}.`);
       note(sv, `Tu t'es dévouée : tu as repris la carte de ${p.name}. Tu es désormais ${rn(taken)}.`);
       await say(`La Servante dévouée se dévoue pour ${p.name} ! Elle reprend sa carte en secret.`);
-      if (MODE !== 'multi') await ok(`<p class="lead">${MODE === 'meneur' ? `Meneur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p>${secretCard(taken)}`, 'Cacher la carte');
+      if (MODE !== 'multi' && !sv.bot) await ok(`<p class="lead">${MODE === 'meneur' ? `Meneur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p>${secretCard(taken)}`, 'Cacher la carte');
       return [{id: p.id, cause: 'vote'}];
     }
     if (p.role === 'idiot' && !p.idiot && !S.powersLost) {
@@ -1569,7 +1730,7 @@ async function vote0() {
 function recordScores(won) {
   const sc = store.get('scores', {games: 0, p: {}});
   sc.games++;
-  S.players.forEach(p => { const e = sc.p[p.name] = sc.p[p.name] || {g: 0, w: 0, r: {}}; e.g++; if (won(p)) e.w++; e.r[p.role] = (e.r[p.role] || 0) + 1; });
+  S.players.filter(p => !p.bot).forEach(p => { const e = sc.p[p.name] = sc.p[p.name] || {g: 0, w: 0, r: {}}; e.g++; if (won(p)) e.w++; e.r[p.role] = (e.r[p.role] || 0) + 1; });
   store.set('scores', sc); return sc;
 }
 function scoresHTML(sc) {
