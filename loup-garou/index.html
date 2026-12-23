@@ -261,10 +261,10 @@ if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged
 function pickVoice() {
   // Sans choix de l'utilisateur : une voix féminine, pour aller avec la narratrice enregistrée (prénoms).
   const fem = /amélie|amelie|audrey|aurélie|aurelie|marie|denise|julie|hortense|eloise|éloïse|vivienne|céline|celine|léa|virginie|sandy|shelley|flo\b|google français|female|femme/i;
-  return voices.find(v => v.voiceURI === opts.voice) || voices.find(v => v.lang === 'fr-FR' && fem.test(v.name)) || voices.find(v => /^fr/i.test(v.lang) && fem.test(v.name)) || voices.find(v => v.lang === 'fr-FR' && v.localService) || voices.find(v => v.lang === 'fr-FR') || voices[0] || null;
+  return voices.find(v => v.lang === 'fr-FR' && fem.test(v.name)) || voices.find(v => /^fr/i.test(v.lang) && fem.test(v.name)) || voices.find(v => v.lang === 'fr-FR' && v.localService) || voices.find(v => v.lang === 'fr-FR') || voices[0] || null;
 }
-let lastSaid = '';
-function utter(text) { const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; const v = pickVoice(); if (v) u.voice = v; u.rate = opts.rate; return u; }
+let lastSaid = '', SPEAKING = 0;
+function utter(text) { const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; const v = pickVoice(); if (v) u.voice = v; u.rate = 1; return u; }
 const AMB = {ctx: null, on: false};
 function audioInit() { try { if (!AMB.ctx) AMB.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (AMB.ctx.state === 'suspended') AMB.ctx.resume(); } catch (e) {} }
 function ambientOn() {
@@ -341,10 +341,56 @@ async function voxBuf(k) {
     return b;
   } catch (e) { return null; }
 }
-const voxHas = t => opts.myVoice !== false && !!(VOX.idx && VOX.idx[vkey(t)]);
+const voxHas = t => !!(VOX.idx && VOX.idx[vkey(t)]);
+// Narratrice calculée dans le téléphone (prénoms, phrases variables) : narratrice/narratrice.js, ≈ 34 Mo une seule fois.
+const NAR = {p: null, cache: new Map(), st: 'idle', pct: 0};
+function narLoad() {
+  if (NAR.p || FAST) return NAR.p;
+  NAR.p = new Promise(res => {
+    const s = document.createElement('script'); s.src = 'narratrice/narratrice.js';
+    s.onload = () => { const N = window.Narratrice; N.st.onchange = x => { NAR.st = x.state; NAR.pct = x.pct; narShow(); }; N.init().then(ok => { NAR.st = ok ? 'ready' : 'error'; narShow(); if (ok && S && S.players) narWarm(S.players.map(p => p.name)); res(ok); }); };
+    s.onerror = () => { NAR.st = 'error'; narShow(); res(false); };
+    document.head.appendChild(s); NAR.st = 'loading'; narShow();
+  });
+  return NAR.p;
+}
+function narShow() {
+  const el = document.getElementById('nar-st'); if (!el) return;
+  el.textContent = NAR.st === 'ready' ? 'Narratrice prête.' : NAR.st === 'error' ? "La narratrice ne peut pas fonctionner sur cet appareil : la voix du téléphone la remplace pour les prénoms." : NAR.st === 'loading' ? `Téléchargement de la narratrice : ${NAR.pct} % (34 Mo, une seule fois).` : '';
+}
+const narReady = () => NAR.st === 'ready' && window.Narratrice;
+// Calcule (une fois) l'audio d'une phrase ; renvoie une promesse d'AudioBuffer ou null.
+function narBuf(text) {
+  if (!narReady() || !AMB.ctx) return null;
+  if (NAR.cache.has(text)) return NAR.cache.get(text);
+  const p = window.Narratrice.synth(text).then(a => {
+    let i = 0, j = a.length - 1; while (i < j && Math.abs(a[i]) < .008) i++; while (j > i && Math.abs(a[j]) < .008) j--;
+    a = a.subarray(Math.max(0, i - 220), Math.min(a.length, j + 660));
+    let sq = 0, n = 0, pk = 0; for (const x of a) { const y = Math.abs(x); if (y > pk) pk = y; if (y > .01) { sq += x * x; n++; } }
+    const g = Math.min(n ? .169 / Math.sqrt(sq / n) : 1, .95 / (pk || 1));
+    const b = AMB.ctx.createBuffer(1, a.length, 22050), d = b.getChannelData(0); for (let k = 0; k < a.length; k++) d[k] = a[k] * g;
+    return b;
+  }).catch(() => null);
+  NAR.cache.set(text, p); while (NAR.cache.size > 80) NAR.cache.delete(NAR.cache.keys().next().value);
+  return p;
+}
+// Prénoms calculés à l'avance au début de la partie.
+function narWarm(names) { if (!narReady()) return; for (const n of names) narBuf(String(n).replace(/🤖\s*/g, '').trim() + '.'); }
+// Joue un AudioBuffer avec le grain « conteuse » (un peu plus grave, léger écho), comme les phrases enregistrées.
+function playBuf(bf, conteuse, done) {
+  const c = AMB.ctx, src = c.createBufferSource(); src.buffer = bf;
+  if (conteuse) {
+    src.playbackRate.value = .95;
+    const dl = c.createDelay(1), wet = c.createGain(); dl.delayTime.value = .06; wet.gain.value = .1;
+    src.connect(dl); dl.connect(wet); wet.connect(c.destination);
+  }
+  src.connect(c.destination);
+  let over = false; const go = () => { if (over) return; over = true; clearTimeout(to); done(); };
+  src.onended = go; const to = setTimeout(go, (bf.duration / (conteuse ? .95 : 1) + 2) * 1000); src.start();
+}
 // Parmi plusieurs formulations, préférer celles que la voix enregistrée sait dire.
 function pickV(arr) {
-  if (!VOX.idx || opts.myVoice === false) return pickOne(arr);
+  if (!VOX.idx) return pickOne(arr);
   const sc = t => { const ps = (t.match(SPLIT) || [t]).map(x => x.trim()).filter(Boolean); return ps.filter(voxHas).length / ps.length; };
   const best = Math.max(...arr.map(sc)); return pickOne(arr.filter(t => sc(t) === best));
 }
@@ -362,30 +408,31 @@ function say(text, mood) {
     text = text.replace(/🤖\s*/g, '');
     const parts = (text.match(SPLIT) || [text]).map(x => x.trim()).filter(Boolean);
     let i = 0;
+    // Les phrases qui ne sont pas enregistrées sont calculées tout de suite, pendant que les premières sont dites.
+    const pre = parts.map(p => voxHas(p) ? null : narBuf(p));
+    SPEAKING++;
+    const fin0 = fin; const fin1 = () => { SPEAKING = Math.max(0, SPEAKING - 1); fin0(); };
     const next = async () => {
-      if (g !== GID) return;
-      if (i >= parts.length) return fin();
+      if (g !== GID) { SPEAKING = Math.max(0, SPEAKING - 1); return; }
+      if (i >= parts.length) return fin1();
       const part = parts[i];
-      if (voxHas(part) && AMB.ctx) {
-        const bf = await voxBuf(vkey(part));
+      if (AMB.ctx) {
+        const bf = voxHas(part) ? await voxBuf(vkey(part)) : pre[i] ? await pre[i] : null;
         if (bf && g === GID) {
-          i++;
-          try {
-            const src = AMB.ctx.createBufferSource(), gn = AMB.ctx.createGain(); src.buffer = bf; gn.gain.value = 1; src.connect(gn); gn.connect(AMB.ctx.destination);
-            let over = false; const go = () => { if (over) return; over = true; clearTimeout(to); setTimeout(next, i < parts.length ? 250 : 0); };
-            src.onended = go; const to = setTimeout(go, (bf.duration + 2) * 1000); src.start(); return;
-          } catch (e) { /* bascule sur la synthèse */ i--; }
+          const rec = voxHas(part); i++;
+          try { playBuf(bf, !rec, () => setTimeout(next, i < parts.length ? 250 : 0)); return; }
+          catch (e) { /* bascule sur la voix du téléphone */ i--; }
         }
       }
       i++;
       try {
-        const u = utter(part); u.rate = opts.rate * m.r; u.pitch = m.p;
+        const u = utter(part); u.rate = m.r; u.pitch = m.p;
         let over = false;
         const go = () => { if (over) return; over = true; clearTimeout(to); setTimeout(next, i < parts.length ? 420 : 0); };
         u.onend = go; u.onerror = go;
         const to = setTimeout(go, 3000 + u.text.length * 120 / u.rate);
         speechSynthesis.speak(u);
-      } catch (e) { setTimeout(fin, 900 + text.length * 55); }
+      } catch (e) { setTimeout(fin1, 900 + text.length * 55); }
     };
     next();
   });
@@ -871,11 +918,9 @@ function renderSetup() {
     <label class="opt"><span>Paroles des bots</span><select id="o-btalk"><option value="accuse" ${opts.botTalk !== 'react' ? 'selected' : ''}>Une accusation par jour</option><option value="react" ${opts.botTalk === 'react' ? 'selected' : ''}>Accusations et réactions</option></select></label>
     <label class="opt"><span>Durée du débat</span><select id="o-deb">${[2,3,4,5,6,8,10,0].map(m => `<option value="${m}" ${opts.debate == m ? 'selected' : ''}>${m ? m + ' minutes' : 'Illimitée'}</option>`).join('')}</select></label>
     <label class="opt"><span>Voix du narrateur</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
-    <label class="opt"><span>Utiliser ma voix enregistrée (si elle existe)</span><input type="checkbox" id="o-myv" ${opts.myVoice !== false ? 'checked' : ''}></label>
     <label class="opt"><span>Ambiance sonore la nuit (grillons)</span><input type="checkbox" id="o-amb" ${opts.ambient ? 'checked' : ''}></label>
     <label class="opt"><span>Bruitages : vrais sons (loup, coq, glas, cœur, cloches)</span><input type="checkbox" id="o-sfx" ${opts.sfx !== false ? 'checked' : ''}></label>
-    <label class="opt"><span>Voix</span><select id="o-voice" style="max-width:60%"></select></label>
-    <label class="opt"><span>Vitesse</span><input type="range" id="o-rate" min="0.7" max="1.3" step="0.05" value="${opts.rate}"></label>
+    <p id="nar-st" class="night" style="font-size:14px;margin:6px 0"></p>
     <button id="o-test" class="ghost" style="width:100%">Tester la voix</button></section>
   <section class="pane rules"><h2 style="color:var(--ink)">Comment ça se joue</h2>${RULES[opts.mode]}
     <details><summary><b>Plus d'infos</b></summary>
@@ -968,13 +1013,11 @@ function renderSetup() {
   $('#o-btalk').onchange = e => { opts.botTalk = e.target.value; save(); };
   $('#o-deb').onchange = e => { opts.debate = +e.target.value; save(); };
   $('#o-sp').onchange = e => { opts.speech = e.target.checked; save(); };
-  $('#o-myv').onchange = e => { opts.myVoice = e.target.checked; save(); };
   $('#o-amb').onchange = e => { opts.ambient = e.target.checked; save(); };
   $('#o-sfx').onchange = e => { opts.sfx = e.target.checked; save(); };
-  $('#o-rate').oninput = e => { opts.rate = +e.target.value; save(); };
-  const vs = $('#o-voice'); fillVoices(vs); vs.onchange = () => { opts.voice = vs.value; save(); };
-  $('#o-test').onclick = async () => { prime(); await Promise.race([sndLoad(), new Promise(r => setTimeout(r, 3000))]); SFX.howl(); setTimeout(() => say('La nuit tombe sur le village… Tout le monde ferme les yeux.', 'night').then(() => sub.classList.remove('on')), FAST || !SFX.ok() ? 0 : 2600); };
-  $('#start').onclick = () => { if (!problems()) { prime(); startGame(); } };
+  narShow();
+  $('#o-test').onclick = async () => { prime(); narLoad(); const who = (names.find(n => !isBotName(n)) || 'Jean').trim(); narBuf(who + '.'); await Promise.race([sndLoad(), new Promise(r => setTimeout(r, 3000))]); SFX.howl(); setTimeout(() => say(`La nuit tombe sur le village… Tout le monde ferme les yeux. Cette nuit, la mort a frappé : ${who}.`, 'night').then(() => sub.classList.remove('on')), FAST || !SFX.ok() ? 0 : 2600); };
+  $('#start').onclick = () => { if (!problems()) { prime(); narLoad(); startGame(); } };
   drawPlayers(); drawRoles();
 }
 
@@ -1040,6 +1083,7 @@ async function startGame() {
     potion: {life: true, death: true}, salvLast: null, crow: null, powersLost: false, night: 0, log: [], notes: {}, phase: 'day', tk: 0,
     robbed: null, model: null, foxPower: true, infectUsed: false, wolfDied: false, rust: null, firstVote: false, angeWon: null, judgeUsed: false, deadChat: [], wolfChat: []
   };
+  narWarm(S.players.map(p => p.name));
   HOST.pid = MODE === 'multi' ? (S.players.find(p => p.token === 'host')?.id ?? null) : null;
   NET.seats.forEach(s => s.cur = null);
   $('#mbtn').classList.add('on');
@@ -1829,7 +1873,7 @@ $('#mbtn').onclick = () => {
 };
 $('#m-close').onclick = () => { $('#menu').hidden = true; };
 // Ne coupe pas l'annonce en cours : la répétition est mise à la suite.
-$('#m-rep').onclick = () => { $('#menu').hidden = true; if (lastSaid && opts.speech && 'speechSynthesis' in window) { try { speechSynthesis.speak(utter(lastSaid)); } catch (e) {} } };
+$('#m-rep').onclick = () => { $('#menu').hidden = true; if (lastSaid && opts.speech && !SPEAKING) { const t = lastSaid, sv = sub.textContent; say(t).then(() => { sub.textContent = sv; }); } };
 $('#m-force').onclick = () => { $('#menu').hidden = true; forceAll(); };
 $('#m-board').onclick = () => {
   const v = $('#m-boardv'); if (!S) return;
@@ -1863,10 +1907,10 @@ try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || loc
 const boot = d => {
   if (d && d.names) { names = d.names; comp = d.comp || comp; opts = Object.assign(opts, d.opts || {}); }
   const m = location.hash.match(/^#rejoindre-([A-Za-z0-9]{7})$/);
-  if (m) renderJoin(m[1].toUpperCase()); else renderSetup();
+  if (m) renderJoin(m[1].toUpperCase()); else { renderSetup(); setTimeout(() => { if (!NET.client) narLoad(); }, 2500); }
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
-window.__lg = {get S() { return S; }, VOX, voxLoad, vkey, NET, forceAll, renderLive, acceptPending, refusePending, SFX, say, prime};
+window.__lg = {get S() { return S; }, VOX, voxLoad, vkey, NAR, narLoad, narBuf, narWarm, NET, forceAll, renderLive, acceptPending, refusePending, SFX, say, prime};
 }
 </script>
 </body>

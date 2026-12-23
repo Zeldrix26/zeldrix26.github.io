@@ -1,0 +1,7 @@
+Narratrice « Jessica »
+- Modèle de voix : Piper fr_FR-upmc-medium (locutrice jessica), https://github.com/rhasspy/piper (MIT),
+  données UPMC https://github.com/marytts/upmc-pierre-data, licence CC BY-SA 4.0.
+  Fichier jessica-1.onnx : ce modèle compressé (quantification 8 bits), partagé sous CC BY-SA 4.0.
+- Prononciation : piper-phonemize / eSpeak NG (GPL v3), version WebAssembly de @diffusionstudio/piper-wasm 1.0.0,
+  données réduites au français. Sources : https://github.com/rhasspy/piper-phonemize , https://github.com/espeak-ng/espeak-ng
+- Calcul : ONNX Runtime Web 1.18.0 (MIT), https://github.com/microsoft/onnxruntime
