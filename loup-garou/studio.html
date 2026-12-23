@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio du narrateur — Loup-garou</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#160f24;--p1:#221737;--p2:#2e2149;--line:#3d2e5c;--ink:#f1ecff;--mut:#b6abd0;--red:#e5484d;--moon:#f6ecc9;--ok:#78c7a3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif}
+h1,h2{font-family:"Grenze Gotisch",Georgia,serif;font-weight:800;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(34px,6vw,48px)}h2{font-size:24px}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 60px;display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px}
+header{grid-column:1/-1}header p{color:var(--mut);margin:.2em 0}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.pane{background:var(--p1);border-radius:18px;padding:16px}
+button{font:inherit;font-weight:800;min-height:48px;border:0;border-radius:12px;padding:8px 16px;background:var(--p2);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+.rec{background:var(--red);color:#fff;min-width:200px;font-size:20px}
+.rec.on{background:#fff;color:var(--red)}
+.moon{background:var(--moon);color:#1d1430}
+.sec{display:block;width:100%;text-align:left;margin:6px 0;background:var(--p2);padding:10px 12px}
+.sec small{display:block;color:var(--mut);font-weight:600}
+.sec.cur{outline:3px solid var(--moon)}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ok)}
+.phrase{font-family:Georgia,serif;font-size:clamp(26px,4vw,40px);line-height:1.25;margin:16px 0;min-height:3em}
+.ctx{color:var(--mut);font-size:15px;min-height:1.5em}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.meter{height:14px;background:var(--line);border-radius:99px;overflow:hidden;margin:14px 0}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--moon),var(--red));transition:width .05s}
+.state{font-weight:800}.state.ok{color:var(--ok)}.state.no{color:var(--mut)}
+.list{max-height:46vh;overflow:auto;margin-top:10px;font-size:14px}
+.list button{display:flex;gap:8px;width:100%;text-align:left;min-height:36px;padding:6px 10px;margin:2px 0;background:transparent;font-weight:600}
+.list button.cur{background:var(--p2)}.list b{color:var(--ok);width:1.2em;flex:none}
+.tips{color:var(--mut);font-size:15px}.tips li{margin:.3em 0}
+kbd{background:var(--p2);border-radius:6px;padding:1px 7px;font-family:inherit;font-weight:800}
+.err{color:#ff9a9d;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Studio du narrateur</h1>
+  <p>Enregistre ta voix de narrateur, phrase par phrase. Tout reste sur cet ordinateur jusqu'à ce que tu télécharges le fichier.</p>
+</header>
+<aside class="pane">
+  <h2>Parties</h2>
+  <div id="secs"></div>
+  <p id="total" class="tips"></p>
+  <div class="row" style="flex-direction:column;align-items:stretch">
+    <button id="dl" class="moon">Télécharger mes enregistrements (.zip)</button>
+    <button id="wipe">Tout effacer</button>
+  </div>
+  <p id="dlmsg" class="tips"></p>
+</aside>
+<section class="pane">
+  <div class="row" style="justify-content:space-between"><span id="pos" class="tips"></span><span id="state" class="state"></span></div>
+  <p id="ctx" class="ctx"></p>
+  <p id="phrase" class="phrase">Chargement…</p>
+  <div class="meter"><i id="lvl"></i></div>
+  <div class="row">
+    <button id="mic" class="moon">Activer le micro</button>
+    <button id="rec" class="rec" disabled>● Enregistrer</button>
+    <button id="play" disabled>▶ Réécouter</button>
+    <button id="prev">← Précédente</button>
+    <button id="next">Suivante →</button>
+    <button id="del" disabled>Effacer</button>
+  </div>
+  <p id="err" class="err"></p>
+  <ul class="tips">
+    <li>Raccourcis : <kbd>Espace</kbd> enregistrer / arrêter · <kbd>R</kbd> réécouter · <kbd>Entrée</kbd> phrase suivante · <kbd>←</kbd> précédente.</li>
+    <li>Voix un peu grave, posée, comme un conteur. Laisse une demi-seconde de silence avant et après : je coupe les blancs et j'harmonise le volume ensuite.</li>
+    <li>Une phrase qui commence par une minuscule est la suite de la précédente : dis-la comme une fin de phrase.</li>
+    <li>Ne dis jamais de prénom : la voix de synthèse les ajoute toute seule.</li>
+    <li>Tu peux t'arrêter quand tu veux : tes enregistrements sont gardés dans ce navigateur. Les parties 1 à 3 suffisent pour commencer.</li>
+  </ul>
+  <h2 style="margin-top:18px">Toutes les phrases de la partie</h2>
+  <div id="list" class="list"></div>
+</section>
+</main>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+let SECS = [], ALL = [], cur = 0, stream = null, rec = null, chunks = [], takes = {}, audio = null, an = null, raf = 0;
+// --- stockage local (IndexedDB)
+const db = new Promise((res, rej) => { const r = indexedDB.open('lg-studio', 1); r.onupgradeneeded = () => r.result.createObjectStore('takes'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const tx = (mode, fn) => db.then(d => new Promise((res, rej) => { const t = d.transaction('takes', mode); const st = t.objectStore('takes'); const out = fn(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }));
+const putTake = (id, v) => tx('readwrite', st => st.put(v, id));
+const delTake = id => tx('readwrite', st => st.delete(id));
+async function loadTakes() { const d = await db; return new Promise(res => { const out = {}; const t = d.transaction('takes'); const c = t.objectStore('takes').openCursor(); c.onsuccess = () => { const k = c.result; if (k) { out[k.key] = k.value; k.continue(); } else res(out); }; }); }
+// --- affichage
+function draw() {
+  const p = ALL[cur]; if (!p) return;
+  const sec = SECS.find(s => s.p.includes(p));
+  $('#pos').textContent = `${sec.t} · phrase ${sec.p.indexOf(p) + 1} / ${sec.p.length}`;
+  $('#phrase').textContent = p.t;
+  const prev = ALL[cur - 1]; $('#ctx').textContent = /^[a-zàâçéèêëîïôûùüÿœ]/.test(p.t) && prev ? `Suite de : « ${prev.t} »` : '';
+  const has = !!takes[p.id]; $('#state').textContent = has ? '✓ Enregistrée' : 'Pas encore enregistrée'; $('#state').className = 'state ' + (has ? 'ok' : 'no');
+  $('#play').disabled = !has; $('#del').disabled = !has; $('#prev').disabled = cur === 0; $('#next').disabled = cur === ALL.length - 1;
+  $('#secs').innerHTML = SECS.map((s, i) => { const done = s.p.filter(x => takes[x.id]).length; return `<button class="sec ${s === sec ? 'cur' : ''}" data-s="${i}">${esc(s.t)} · ${done}/${s.p.length}<small>${esc(s.d)}</small><span class="bar"><i style="width:${Math.round(done / s.p.length * 100)}%"></i></span></button>`; }).join('');
+  $('#secs').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const s = SECS[+b.dataset.s]; const first = s.p.find(x => !takes[x.id]) || s.p[0]; go(ALL.indexOf(first)); });
+  const n = Object.keys(takes).length; $('#total').textContent = `${n} phrase${n > 1 ? 's' : ''} enregistrée${n > 1 ? 's' : ''} sur ${ALL.length}.`;
+  $('#list').innerHTML = sec.p.map(x => `<button data-i="${ALL.indexOf(x)}" class="${x === p ? 'cur' : ''}"><b>${takes[x.id] ? '✓' : ''}</b>${esc(x.t)}</button>`).join('');
+  $('#list').querySelectorAll('[data-i]').forEach(b => b.onclick = () => go(+b.dataset.i));
+  const c = $('#list .cur'); if (c) c.scrollIntoView({block: 'nearest'});
+}
+function go(i) { if (rec) return; cur = Math.max(0, Math.min(ALL.length - 1, i)); draw(); }
+// --- micro et enregistrement
+async function enableMic() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+    const ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const loop = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $('#lvl').style.width = Math.min(100, m / 128 * 160) + '%'; raf = requestAnimationFrame(loop); }; loop();
+    $('#mic').hidden = true; $('#rec').disabled = false; $('#err').textContent = '';
+  } catch (e) { $('#err').textContent = "Impossible d'accéder au micro. Autorise-le dans la barre d'adresse du navigateur, puis réessaie."; }
+}
+function mime() { for (const t of ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm']) if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t; return ''; }
+function toggleRec() {
+  if (!stream) return;
+  if (rec) { rec.stop(); return; }
+  const id = ALL[cur].id, mt = mime();
+  chunks = []; rec = new MediaRecorder(stream, mt ? {mimeType: mt} : undefined);
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    const blob = new Blob(chunks, {type: rec.mimeType || mt || 'audio/webm'}); rec = null;
+    $('#rec').textContent = '● Enregistrer'; $('#rec').classList.remove('on');
+    if (blob.size > 2000) { takes[id] = {blob, type: blob.type, t: Date.now()}; await putTake(id, takes[id]); playTake(id); }
+    draw();
+  };
+  rec.start(); $('#rec').textContent = '■ Arrêter'; $('#rec').classList.add('on');
+}
+function playTake(id) { const t = takes[id]; if (!t) return; if (audio) audio.pause(); audio = new Audio(URL.createObjectURL(t.blob)); audio.play().catch(() => {}); }
+// --- export ZIP (sans compression)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length;
+  }
+  const cs = central.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)], {type: 'application/zip'});
+}
+async function download() {
+  const ids = Object.keys(takes); if (!ids.length) { $('#dlmsg').textContent = "Rien à télécharger pour l'instant."; return; }
+  const ext = t => /mp4/.test(t) ? 'm4a' : /ogg/.test(t) ? 'ogg' : 'webm';
+  const files = [], map = {};
+  for (const id of ids.sort()) { const t = takes[id], p = ALL.find(x => x.id === id); if (!p) continue; const name = `${id}.${ext(t.type)}`; files.push({name, data: new Uint8Array(await t.blob.arrayBuffer())}); map[name] = p.t; }
+  files.push({name: 'phrases.json', data: new TextEncoder().encode(JSON.stringify(map, null, 1))});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'voix-narrateur.zip'; document.body.appendChild(a); a.click(); a.remove();
+  $('#dlmsg').textContent = `Fichier « voix-narrateur.zip » téléchargé (${ids.length} phrases). Envoie-le à Claude dans la conversation.`;
+}
+// --- démarrage
+$('#mic').onclick = enableMic; $('#rec').onclick = toggleRec; $('#play').onclick = () => playTake(ALL[cur].id);
+$('#next').onclick = () => go(cur + 1); $('#prev').onclick = () => go(cur - 1);
+$('#del').onclick = async () => { const id = ALL[cur].id; delete takes[id]; await delTake(id); draw(); };
+$('#dl').onclick = download;
+$('#wipe').onclick = async () => { if ($('#wipe').dataset.sure) { for (const id of Object.keys(takes)) await delTake(id); takes = {}; $('#wipe').textContent = 'Tout effacer'; delete $('#wipe').dataset.sure; draw(); } else { $('#wipe').dataset.sure = 1; $('#wipe').textContent = 'Toucher encore pour tout effacer'; } };
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select')) return;
+  if (e.code === 'Space') { e.preventDefault(); toggleRec(); }
+  else if (e.key === 'Enter') { e.preventDefault(); go(cur + 1); }
+  else if (e.key === 'ArrowRight') go(cur + 1); else if (e.key === 'ArrowLeft') go(cur - 1);
+  else if (e.key.toLowerCase() === 'r') playTake(ALL[cur].id);
+});
+Promise.all([fetch('phrases.json', {cache: 'no-cache'}).then(r => r.json()), loadTakes()]).then(([s, t]) => {
+  SECS = s; ALL = s.flatMap(x => x.p); takes = t;
+  const first = ALL.findIndex(x => !takes[x.id]); cur = first < 0 ? 0 : first; draw();
+}).catch(() => { $('#phrase').textContent = 'Impossible de charger la liste des phrases.'; });
+window.__studio = {get takes() { return takes; }, go, toggleRec, download, enableMic};
+}
+</script>
+</body>
+</html>
