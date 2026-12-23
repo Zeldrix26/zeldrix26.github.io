@@ -259,7 +259,9 @@ let voices = [];
 const loadVoices = () => { try { voices = speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)); } catch (e) { voices = []; } };
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = () => { loadVoices(); const s = $('#o-voice'); if (s) fillVoices(s); }; }
 function pickVoice() {
-  return voices.find(v => v.voiceURI === opts.voice) || voices.find(v => v.lang === 'fr-FR' && v.localService) || voices.find(v => v.lang === 'fr-FR') || voices[0] || null;
+  // Sans choix de l'utilisateur : une voix féminine, pour aller avec la narratrice enregistrée (prénoms).
+  const fem = /amélie|amelie|audrey|aurélie|aurelie|marie|denise|julie|hortense|eloise|éloïse|vivienne|céline|celine|léa|virginie|sandy|shelley|flo\b|google français|female|femme/i;
+  return voices.find(v => v.voiceURI === opts.voice) || voices.find(v => v.lang === 'fr-FR' && fem.test(v.name)) || voices.find(v => /^fr/i.test(v.lang) && fem.test(v.name)) || voices.find(v => v.lang === 'fr-FR' && v.localService) || voices.find(v => v.lang === 'fr-FR') || voices[0] || null;
 }
 let lastSaid = '';
 function utter(text) { const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; const v = pickVoice(); if (v) u.voice = v; u.rate = opts.rate; return u; }
@@ -317,17 +319,27 @@ function prime() { audioInit(); sndLoad(); voxLoad(); try { if (opts.speech && '
 // Voix enregistrée : voix/index.json associe chaque phrase (normalisée) à un fichier MP3.
 const SPLIT = /[^.!?…:]+[.!?…:]*\s*/g;
 const vkey = t => t.toLowerCase().replace(/[«»"“”]/g, '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').replace(/[\s.!?…:,;]+$/, '').trim();
-const VOX = {idx: null, buf: {}, loading: null};
+const VOX = {idx: null, raw: {}, buf: new Map(), loading: null};
 function voxLoad() {
   if (VOX.loading || FAST) return VOX.loading;
   VOX.loading = fetch('voix/index.json', {cache: 'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { if (j && typeof j === 'object') { VOX.idx = j; preloadVox(); } }).catch(() => {});
   return VOX.loading;
 }
-async function preloadVox() { for (const k of Object.keys(VOX.idx || {})) { await voxBuf(k); } }
+// Télécharge les fichiers compressés (≈ 3 Mo) ; le décodage se fait au moment de dire la phrase.
+async function voxRaw(k) {
+  if (VOX.raw[k]) return VOX.raw[k];
+  const f = VOX.idx && VOX.idx[k]; if (!f) return null;
+  try { const r = await fetch('voix/' + f); if (!r.ok) return null; return (VOX.raw[k] = await r.arrayBuffer()); } catch (e) { return null; }
+}
+async function preloadVox() { for (const k of Object.keys(VOX.idx || {})) await voxRaw(k); }
 async function voxBuf(k) {
-  if (VOX.buf[k]) return VOX.buf[k];
-  const f = VOX.idx && VOX.idx[k]; if (!f || !AMB.ctx) return null;
-  try { const a = await (await fetch('voix/' + f)).arrayBuffer(); VOX.buf[k] = await new Promise((res, rej) => AMB.ctx.decodeAudioData(a, res, rej)); return VOX.buf[k]; } catch (e) { return null; }
+  if (VOX.buf.has(k)) { const b = VOX.buf.get(k); VOX.buf.delete(k); VOX.buf.set(k, b); return b; }
+  const raw = await voxRaw(k); if (!raw || !AMB.ctx) return null;
+  try {
+    const b = await new Promise((res, rej) => AMB.ctx.decodeAudioData(raw.slice(0), res, rej));
+    VOX.buf.set(k, b); while (VOX.buf.size > 30) VOX.buf.delete(VOX.buf.keys().next().value);
+    return b;
+  } catch (e) { return null; }
 }
 const voxHas = t => opts.myVoice !== false && !!(VOX.idx && VOX.idx[vkey(t)]);
 // Parmi plusieurs formulations, préférer celles que la voix enregistrée sait dire.
@@ -869,7 +881,7 @@ function renderSetup() {
     <details><summary><b>Plus d'infos</b></summary>
     <p>Page rechargée ? Touchez « Reprendre la partie ».</p>
     <p>Installer : iPhone, Partager → « Sur l'écran d'accueil ». Android, menu ⋮ → « Installer ».</p>
-    <p class="night" style="font-size:13px">Sons libres de droits (CC0, Freesound) : killyourpepe, NaturesTemper, Wax_vibe, peter1955, loudernoises, Borgory.</p></details></section>
+    <p class="night" style="font-size:13px">Sons libres de droits (CC0, Freesound) : killyourpepe, NaturesTemper, Wax_vibe, peter1955, loudernoises, Borgory. Voix de la narratrice : « Jessica », synthèse Piper (fr_FR-upmc, licence CC-BY-SA 4.0, données UPMC / MaryTTS).</p></details></section>
   <div class="go"><p id="err"></p><button id="start" class="big">Distribuer les cartes</button></div>`;
 
   app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { opts.mode = b.dataset.m; save(); renderSetup(); });

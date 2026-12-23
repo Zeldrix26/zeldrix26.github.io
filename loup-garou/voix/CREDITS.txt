@@ -1,0 +1,7 @@
+Voix de la narratrice
+Synthèse vocale Piper (https://github.com/rhasspy/piper, licence MIT),
+modèle fr_FR-upmc-medium, locutrice « jessica ».
+Données d'entraînement : UPMC (https://github.com/marytts/upmc-pierre-data),
+licence Creative Commons BY-SA 4.0 (http://creativecommons.org/licenses/by-sa/4.0/).
+Les fichiers de ce dossier sont des enregistrements générés avec ce modèle,
+ralentis, légèrement abaissés et avec un léger écho ; ils sont partagés sous la même licence CC-BY-SA 4.0.
