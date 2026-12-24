@@ -31,7 +31,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .moon{background:var(--moon);color:#1d1430}
 .ghost{background:transparent;border:2px solid var(--line)}
 input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);border-radius:12px;min-height:48px;padding:8px 12px}
-#app{max-width:640px;margin:0 auto;padding:0 16px calc(130px + env(safe-area-inset-bottom))}
+#app{max-width:640px;margin:0 auto;padding:0 16px max(calc(130px + env(safe-area-inset-bottom)), calc(var(--subh, 0px) + 24px))}
+.act{position:sticky;bottom:max(var(--subh, 0px), calc(60px + env(safe-area-inset-bottom)));padding:8px 0 10px;background:var(--bg);box-shadow:0 -12px 12px var(--bg);z-index:2}
 .hero{position:relative;margin:0 -16px;height:clamp(260px,46vh,420px);overflow:hidden}
 .hero svg{position:absolute;inset:0;width:100%;height:100%}
 .hero-t{position:absolute;left:20px;top:22px;max-width:58%}
@@ -85,7 +86,7 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .end li{opacity:1;text-decoration:none}
 .end li.dead{opacity:.6;text-decoration:none}
 .win{color:var(--moon)}
-#sub{position:fixed;left:0;right:0;bottom:0;padding:14px 64px calc(14px + env(safe-area-inset-bottom)) 18px;background:#0e0918ee;border-top:1px solid var(--line);font-size:18px;font-weight:600;min-height:64px;display:none;z-index:5}
+#sub{position:fixed;left:0;right:0;bottom:0;padding:14px 64px calc(14px + env(safe-area-inset-bottom)) 18px;background:#0e0918ee;border-top:1px solid var(--line);font-size:18px;font-weight:600;min-height:64px;max-height:38vh;overflow:auto;display:none;z-index:5}
 #sub.on{display:block}
 #read{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;justify-content:safe center;gap:18px;padding:24px 22px calc(84px + env(safe-area-inset-bottom));overflow:auto;text-align:center}
 #read[hidden]{display:none}
@@ -161,6 +162,7 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 {
 const $ = s => document.querySelector(s);
 const app = $('#app'), sub = $('#sub');
+if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--subh', sub.offsetHeight + 'px')).observe(sub);
 const FAST = !!window.FAST;
 const T = x => FAST ? 5 : x;
 let GID = 0;
@@ -530,7 +532,7 @@ function renderPick(spec, done) {
   const draw = () => {
     app.innerHTML = `<div class="scr"><h2>${spec.title}</h2>${spec.lead ? `<p class="lead">${spec.lead}</p>` : ''}
       <div class="grid">${items.map(it => `<button data-p="${it.id}" class="${sel.includes(it.id) ? 'sel' : ''}">${esc(it.l)}${it.t ? `<small>${esc(it.t)}</small>` : ''}</button>`).join('')}</div>
-      <div class="row">${spec.none ? `<button data-x="none" class="ghost">${spec.none}</button>` : ''}<button data-x="ok" class="big" ${sel.length >= Math.max(1, min) && sel.length <= n ? '' : 'disabled'}>${spec.ok || 'Valider'}${n > 1 ? ` (${sel.length}/${n})` : ''}</button></div></div>`;
+      <div class="row${sel.length >= Math.max(1, min) ? ' act' : ''}">${spec.none ? `<button data-x="none" class="ghost">${spec.none}</button>` : ''}<button data-x="ok" class="big" ${sel.length >= Math.max(1, min) && sel.length <= n ? '' : 'disabled'}>${spec.ok || 'Valider'}${n > 1 ? ` (${sel.length}/${n})` : ''}</button></div></div>`;
     app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
       const id = +b.dataset.p;
       if (sel.includes(id)) sel = sel.filter(x => x !== id);
@@ -549,7 +551,7 @@ function renderLive(spec, emit, rid) {
   LIVE.rt = ++RT; LIVE.rid = rid; LIVE.emit = emit;
   const dead = spec.k === 'dead', who = dead ? 'aux autres morts' : 'à la meute';
   app.innerHTML = `<div class="scr">${dead ? '<div id="wl-top"></div>' : `<h2>${spec.title}</h2><p class="lead" id="wl-lead"></p><div class="grid" id="wl-grid"></div><div id="wl-agree"></div>`}
-    <div class="pane chat"><b>${dead ? 'Chat des morts' : 'Chat de la meute'}</b><div id="wl-log" class="chatlog"></div><form id="wl-f" class="chatf"><input id="wl-in" maxlength="200" placeholder="Message ${who}" autocomplete="off" aria-label="Message ${who}"><button>Envoyer</button></form></div></div>`;
+    <div class="pane chat"${spec.solo ? ' style="display:none"' : ''}><b>${dead ? 'Chat des morts' : 'Chat de la meute'}</b><div id="wl-log" class="chatlog"></div><form id="wl-f" class="chatf"><input id="wl-in" maxlength="200" placeholder="Message ${who}" autocomplete="off" aria-label="Message ${who}"><button>Envoyer</button></form></div></div>`;
   window.scrollTo(0, 0);
   const my = LIVE.rt;
   $('#wl-f').onsubmit = e => { e.preventDefault(); const v = $('#wl-in').value.trim(); if (!v || my !== RT) return; emit({msg: v}); $('#wl-in').value = ''; };
@@ -565,8 +567,8 @@ function updateLive(spec) {
   $('#wl-grid').innerHTML = spec.items.map(it => `<button data-p="${it.id}" class="${spec.votes[spec.me] === it.id ? 'sel' : ''}" ${spec.done != null ? 'disabled' : ''}>${esc(it.l)}${byT[it.id] ? `<small class="votes">${esc(byT[it.id].join(', '))}</small>` : '<small>&nbsp;</small>'}</button>`).join('');
   $('#wl-grid').querySelectorAll('[data-p]').forEach(b => b.onclick = () => emit({vote: +b.dataset.p}));
   $('#wl-agree').innerHTML = spec.done != null ? `<p class="lead"><b>${spec.done === -1 ? 'Aucune victime cette nuit.' : 'Victime choisie : ' + esc(nm(spec.done))}</b></p>`
-    : spec.agreed != null ? `<p class="lead">Toute la meute est d'accord.</p><button id="wl-ok" class="big" style="width:100%">Confirmer : ${esc(nm(spec.agreed))}</button>`
-    : `<p class="night">Touchez un nom : les autres loups voient votre choix en direct. Il faut que toute la meute vise la même victime.</p>`;
+    : spec.agreed != null ? `${spec.solo ? '' : '<p class="lead">Toute la meute est d\'accord.</p>'}<button id="wl-ok" class="big" style="width:100%">Confirmer : ${esc(nm(spec.agreed))}</button>`
+    : spec.solo ? '<p class="night">Touche le nom de ta victime, puis confirme.</p>' : `<p class="night">Touchez un nom : les autres loups voient votre choix en direct. Il faut que toute la meute vise la même victime.</p>`;
   const okb = $('#wl-ok'); if (okb) okb.onclick = () => emit({confirm: spec.agreed});
   chatLog(spec);
 }
@@ -610,7 +612,7 @@ function wolfLive(targets) {
   return new Promise(res => {
     const agreed = () => { const v = wolves.map(w => votes[w.name]); return v.every(x => x != null && x === v[0]) ? v[0] : null; };
     const view = w => { const pack = wolves.filter(x => x !== w).map(x => x.name).join(', ');
-      return {k: 'wolf', title: 'Qui dévorez-vous ?', me: w.name, lead: pack ? `Ta meute : ${esc(pack)}.` : 'Tu chasses seul.', items: targets.map(id => ({id, l: P(id).name})), votes: {...votes}, chat: chat.slice(-40), agreed: agreed(), done}; };
+      return {k: 'wolf', solo: !pack, title: pack ? 'Qui dévorez-vous ?' : 'Qui dévores-tu ?', me: w.name, lead: pack ? `Ta meute : ${esc(pack)}.` : 'Tu chasses seul.', items: targets.map(id => ({id, l: P(id).name})), votes: {...votes}, chat: chat.slice(-40), agreed: agreed(), done}; };
     const push = () => wolves.forEach(w => liveUpd(w.id, view(w)));
     const finish = t => { if (done !== null) return; done = t == null ? -1 : t; S.liveForce = null; push(); setTimeout(() => { if (g === GID) res(t == null ? null : t); }, T(2500)); };
     const onEv = w => e => {
@@ -815,7 +817,7 @@ function syncHostSeat() {
 
 function clientStatus(msg, fatal) {
   const n = $('#net'); n.textContent = msg || ''; n.hidden = !msg;
-  if (fatal) { app.innerHTML = `<div class="scr"><h2>Oups</h2><p class="lead">${esc(msg)}</p><button id="back" class="big moon">Retour</button></div>`; $('#back').onclick = () => { leaveClient(); renderSetup(); }; }
+  if (fatal) { clearTimeout(NET.help); app.innerHTML = `<div class="scr"><h2>Oups</h2><p class="lead">${esc(msg)}</p><button id="back" class="big moon">Retour</button></div>`; $('#back').onclick = () => { leaveClient(); renderSetup(); }; }
 }
 function clientStart(code, name) {
   code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -825,30 +827,51 @@ function clientStart(code, name) {
   GID++; NET.sess = sess; NET.client = true; NET.joined = false; MODE = 'multi';
   $('#mbtn').classList.add('on'); lockScreen();
   app.innerHTML = `<div class="scr">${icon('lune', 'sym night')}<h2>Connexion à la partie ${esc(code)}…</h2></div>`;
+  const g = GID; clearTimeout(NET.help); NET.help = setTimeout(() => joinHelp(g), 15000);
+  history.replaceState(null, '', location.pathname + location.search + '#rejoindre-' + code);
   needPeer().then(() => {
+    if (g !== GID || !NET.client) return;
     const peer = new Peer(peerCfg()); NET.peer = peer;
     peer.on('open', clientConnect);
     peer.on('error', e => {
+      if (NET.peer !== peer) return;
       if (e.type === 'peer-unavailable') { if (NET.joined) { clientStatus('Hôte injoignable, nouvelle tentative…'); retry(); } else clientStatus(`Aucune partie ${code} en cours. Vérifie le code.`, true); }
       else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { clientStatus('Réseau indisponible, nouvelle tentative…'); retry(); }
     });
     peer.on('disconnected', () => setTimeout(() => { try { if (!peer.destroyed) peer.reconnect(); } catch (e) {} }, 1500));
   }).catch(() => clientStatus("Impossible de charger le module réseau. Vérifie ta connexion internet. (Ce mode ne marche pas à l'intérieur de Claude : ouvre la version hébergée.)", true));
 }
+// Une liaison directe entre deux appareils peut échouer sans que PeerJS le dise : on abandonne après 12 s et on réessaie.
 function clientConnect() {
-  if (!NET.peer || NET.peer.destroyed || !NET.client) return;
-  if (NET.peer.disconnected) { try { NET.peer.reconnect(); } catch (e) {} return; }
-  const c = NET.peer.connect(PFX + NET.sess.code, {reliable: true}); NET.conn = c;
-  c.on('open', () => c.send({t: 'join', token: NET.sess.token, name: NET.sess.name}));
-  c.on('data', clientRecv);
-  c.on('close', () => { if (NET.conn === c) { NET.conn = null; if (NET.client) { clientStatus('Connexion perdue, reconnexion…'); retry(); } } });
-  c.on('error', () => {});
+  if (!NET.peer || NET.peer.destroyed || !NET.client || (NET.conn && NET.conn.open)) return;
+  if (NET.peer.disconnected) { try { NET.peer.reconnect(); } catch (e) {} retry(); return; }
+  const old = NET.conn; NET.conn = null; if (old && !old.open) { try { old.close(); } catch (e) {} }
+  const c = NET.peer.connect(PFX + NET.sess.code, {reliable: true}); if (!c) return retry();
+  NET.conn = c;
+  const failed = () => { clearTimeout(to); if (NET.conn !== c || c.open) return; NET.conn = null; try { c.close(); } catch (e) {} if (NET.client) retry(); };
+  const to = setTimeout(failed, 12000);
+  c.on('open', () => { clearTimeout(to); if (NET.conn !== c) { try { c.close(); } catch (e) {} return; } c.send({t: 'join', token: NET.sess.token, name: NET.sess.name}); });
+  c.on('data', m => { if (NET.conn === c) clientRecv(m); });
+  c.on('close', () => { clearTimeout(to); if (NET.conn === c) { NET.conn = null; if (NET.client) { clientStatus('Connexion perdue, reconnexion…'); retry(); } } });
+  c.on('error', failed);
 }
+// Toujours pas entré après 15 s : dire pourquoi et quoi faire. Les essais continuent derrière.
+function joinHelp(g) {
+  if (g !== GID || !NET.client || NET.joined) return;
+  const code = NET.sess.code, name = NET.sess.name;
+  app.innerHTML = `<div class="scr" id="jhelp"><h2>Ça ne se connecte pas</h2><p class="lead">Je continue d'essayer. Pendant ce temps, vérifie :</p>
+    <ul class="rules" style="text-align:left"><li><b>Même Wi-Fi :</b> mets ton téléphone sur le même réseau que celui de l'hôte. En 4G ou 5G, ou sur un Wi-Fi public, la liaison peut être bloquée.</li><li><b>Écran de l'hôte :</b> il doit rester allumé, avec la page du jeu ouverte.</li><li><b>Code :</b> ${esc(code)}</li></ul>
+    <button id="jh-r" class="big">Réessayer maintenant</button><button id="jh-b" class="ghost">Retour</button></div>`;
+  window.scrollTo(0, 0);
+  $('#jh-r').onclick = () => { clientStop(); clientStart(code, name); };
+  $('#jh-b').onclick = () => { leaveClient(); renderSetup(); };
+}
+function clientStop() { clearTimeout(NET.timer); clearTimeout(NET.help); const p = NET.peer; NET.peer = null; NET.conn = null; try { p && p.destroy(); } catch (e) {} }
 function retry() { clearTimeout(NET.timer); NET.timer = setTimeout(() => { if (NET.client && !(NET.conn && NET.conn.open)) clientConnect(); }, 3000); }
 document.addEventListener('visibilitychange', () => { if (NET.client && document.visibilityState === 'visible' && !(NET.conn && NET.conn.open)) clientConnect(); });
 function clientRecv(m) {
   if (!m || typeof m !== 'object') return;
-  if (m.t === 'hello') { NET.joined = true; clientStatus(''); NET.sess.name = m.name; store.set('client', NET.sess); }
+  if (m.t === 'hello') { NET.joined = true; clearTimeout(NET.help); clientStatus(''); NET.sess.name = m.name; NET.sess.in = 1; store.set('client', NET.sess); }
   else if (m.t === 'scr' && m.spec && (m.spec.k === 'wolf' || m.spec.k === 'dead')) renderLive(m.spec, e => { const c = NET.conn; if (c && c.open) try { c.send({t: 'ev', rid: m.rid, e}); } catch (x) {} }, m.rid);
   else if (m.t === 'upd') { if (LIVE.rid === m.rid) updateLive(m.spec); }
   else if (m.t === 'scr') { const c = NET.conn; screenLocal(m.spec).then(v => { if (m.rid && c && c.open) try { c.send({t: 'res', rid: m.rid, v}); } catch (e) {} }); }
@@ -856,7 +879,7 @@ function clientRecv(m) {
   else if (m.t === 'reject') { store.set('client', null); clientStatus(m.why, true); }
 }
 function leaveClient() {
-  NET.client = false; clearTimeout(NET.timer);
+  NET.client = false; clearTimeout(NET.timer); clearTimeout(NET.help); if (/^#rejoindre-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   try { NET.conn && NET.conn.open && NET.conn.send({t: 'leave'}); } catch (e) {}
   try { NET.peer && NET.peer.destroy(); } catch (e) {}
   NET.peer = null; NET.conn = null; store.set('client', null); $('#net').hidden = true; MODE = opts.mode;
@@ -1980,7 +2003,10 @@ try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || loc
 const boot = d => {
   if (d && d.names) { names = d.names; comp = d.comp || comp; opts = Object.assign(opts, d.opts || {}); }
   const m = location.hash.match(/^#rejoindre-([A-Za-z0-9]{7})$/);
-  if (m) renderJoin(m[1].toUpperCase()); else { renderSetup(); setTimeout(() => { if (!NET.client) narLoad(); }, 2500); }
+  if (m) {
+    const code = m[1].toUpperCase(), ses = store.get('client', null); renderJoin(code);
+    if (ses && ses.in && ses.code === code && ses.name && Date.now() - (ses.t || 0) < 6 * 3600e3) clientStart(code, ses.name);
+  } else { renderSetup(); setTimeout(() => { if (!NET.client) narLoad(); }, 2500); }
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
 window.__lg = {get S() { return S; }, VOX, voxLoad, vkey, NAR, narLoad, narBuf, narWarm, NET, forceAll, renderLive, acceptPending, refusePending, SFX, say, prime};
