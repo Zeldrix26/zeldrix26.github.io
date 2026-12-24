@@ -87,6 +87,12 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .win{color:var(--moon)}
 #sub{position:fixed;left:0;right:0;bottom:0;padding:14px 64px calc(14px + env(safe-area-inset-bottom)) 18px;background:#0e0918ee;border-top:1px solid var(--line);font-size:18px;font-weight:600;min-height:64px;display:none;z-index:5}
 #sub.on{display:block}
+#read{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;justify-content:safe center;gap:18px;padding:24px 22px calc(84px + env(safe-area-inset-bottom));overflow:auto;text-align:center}
+#read[hidden]{display:none}
+#read small{color:var(--mut);font-size:16px;font-weight:700}
+#read-t{max-width:560px;margin:0 auto;width:100%}
+#read-t p{font-size:clamp(24px,7vw,32px);line-height:1.35;font-weight:700;margin:0 0 .5em}
+#read button{max-width:420px;width:100%;margin:0 auto;flex:none}
 #mbtn{position:fixed;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:6;width:48px;padding:0;background:var(--p2);display:none;font-size:22px}
 #mbtn.on{display:block}
 #menu{position:fixed;inset:0;background:#0b0713f2;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -137,11 +143,13 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 <main id="app"><p style="padding:40px 0">Chargement du village…</p></main>
 <div id="net" hidden></div>
 <div id="sub" aria-live="polite"></div>
+<div id="read" hidden><small>À lire à voix haute</small><div id="read-t"></div><button id="read-ok" class="big moon">C'est lu</button></div>
 <button id="mbtn" aria-label="Menu">☰</button>
 <div id="menu" hidden><div class="pane">
   <h3>Menu</h3>
   <button id="m-rep">Répéter la dernière annonce</button>
-  <button id="m-board" hidden>Tableau du meneur</button>
+  <button id="m-read" hidden></button>
+  <button id="m-board" hidden>Tableau du narrateur</button>
   <div id="m-boardv" hidden></div>
   <button id="m-force" hidden>Débloquer : valider tous les écrans en attente</button>
   <button id="m-close" class="moon">Reprendre</button>
@@ -253,7 +261,7 @@ let MODE = opts.mode;
 const MODES = [
   {id:'center', n:'Un téléphone au centre', d:"La voix appelle chaque rôle : celui-ci ouvre les yeux, prend le téléphone posé au centre, agit et le repose. Rapide, mais on peut entendre qui bouge."},
   {id:'table', n:'Tour de table', d:"Un seul téléphone. Chaque nuit, il fait deux fois le tour de la table : tout le monde le tient le même temps, donc personne ne se trahit. Nuits plus longues."},
-  {id:'meneur', n:'Avec un meneur', d:"Une personne fait le meneur : elle garde le téléphone toute la partie, réveille les rôles, note leurs choix et voit toutes les cartes. Elle ne joue pas. La voix peut lire les annonces à sa place."},
+  {id:'meneur', n:'Avec un narrateur', d:"Une personne est le narrateur : elle garde le téléphone toute la partie, réveille les rôles, note leurs choix et voit toutes les cartes. Elle ne joue pas. La voix lit les annonces, ou bien le texte s'affiche en grand pour qu'elle les lise."},
   {id:'multi', n:'Un téléphone par joueur', d:"Chacun rejoint la partie sur son propre téléphone avec un code, sans compte. Le téléphone de l'hôte fait la voix. Nécessite internet."}
 ];
 
@@ -398,9 +406,25 @@ function pickV(arr) {
   const best = Math.max(...arr.map(sc)); return pickOne(arr.filter(t => sc(t) === best));
 }
 const MOODS = {day: {r: 1, p: 1}, night: {r: .88, p: .85}, grave: {r: .82, p: .78}};
+// Mode « avec un narrateur », voix coupée : le texte reste affiché en grand jusqu'à « C'est lu ».
+const READ = {q: Promise.resolve(), n: 0};
+const readMode = () => MODE === 'meneur' && !!S && !opts.speech && (!FAST || window.__READ);
+function readAloud(text) {
+  const g = GID; READ.n++;
+  const job = READ.q.then(() => new Promise(res => {
+    if (g !== GID) { READ.n = Math.max(0, READ.n - 1); return res(false); }
+    $('#read-t').innerHTML = (text.replace(/🤖\s*/g, '').match(/[^.!?…]+[.!?…]*\s*/g) || [text]).map(x => x.trim()).filter(x => /[\p{L}\d]/u.test(x)).map(x => `<p>${esc(x)}</p>`).join('');
+    sub.classList.remove('on'); $('#read').hidden = false; $('#read').scrollTop = 0;
+    READ.done = ok => { READ.done = null; READ.n = Math.max(0, READ.n - 1); $('#read').hidden = true; if (ok) sub.classList.add('on'); res(ok); };
+  }));
+  READ.q = job; return new Promise(r => job.then(ok => { if (ok && g === GID) r(); }));
+}
+function readStop() { if (READ.done) READ.done(false); }
+$('#read-ok').onclick = () => { if (READ.done) READ.done(true); };
 function say(text, mood) {
   const g = GID;
   lastSaid = text;
+  if (readMode()) { sub.textContent = text; return readAloud(text); }
   sub.textContent = text; sub.classList.add('on');
   if (NET.host) broadcast({t: 'sub', text});
   return new Promise(res => {
@@ -884,7 +908,7 @@ function problems() {
   const touchN = TOUCH_ROLES.reduce((a, k) => a + (comp[k] || 0), 0);
   if (bots && opts.mode === 'center' && touchN > humans) return `Au centre, Cupidon, le Voleur, l'Infect et le Joueur de flûte doivent être joués par des humains (ils touchent l'épaule des joueurs) : il faut au moins ${touchN} humains, ou retirez ces rôles.`;
   const off = ORDER.find(k => comp[k] && !availRole(k));
-  if (off) return `${rn(off)} : rôle disponible seulement en mode « avec un meneur » ou « un téléphone par joueur ». Retirez-le ou changez de mode.`;
+  if (off) return `${rn(off)} : rôle disponible seulement en mode « avec un narrateur » ou « un téléphone par joueur ». Retirez-le ou changez de mode.`;
   if (eaters < 1) return 'Il faut au moins un Loup-Garou (simple, Infect Père des Loups ou Grand Méchant Loup).';
   if (wolves >= n / 2) return 'Trop de Loups-Garous : ils doivent être moins de la moitié des joueurs.';
   if (opts.mode === 'multi' && NET.seats.some(s => s.token !== 'host' && !s.bot && !(s.conn && s.conn.open))) return 'Un joueur est déconnecté : attends son retour ou retire-le.';
@@ -895,7 +919,7 @@ function fillVoices(s) {
 }
 
 function renderJoin(code = '') {
-  GID++; RT++; sub.classList.remove('on');
+  GID++; RT++; readStop(); sub.classList.remove('on');
   const sess = store.get('client', null);
   app.innerHTML = `<section class="hero">${SCENE}<div class="hero-t"><h1>Rejoindre</h1><p>Entre le code affiché sur le téléphone de l'hôte.</p></div></section>
     <section class="pane"><form id="jf" class="stackf"><label>Code de la partie<input id="jc" class="codein" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" value="${esc(code || (sess && sess.code) || '')}" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800"></label>
@@ -907,12 +931,12 @@ function renderJoin(code = '') {
 }
 
 function renderSetup() {
-  GID++; RT++; S = null; MODE = opts.mode; sub.classList.remove('on'); $('#mbtn').classList.remove('on');
+  GID++; RT++; readStop(); S = null; MODE = opts.mode; sub.classList.remove('on'); $('#mbtn').classList.remove('on');
   const multi = opts.mode === 'multi';
   const resumable = savedGame();
   const sess = store.get('client', null), recent = sess && sess.name && Date.now() - (sess.t || 0) < 6 * 3600e3;
   app.innerHTML = `
-  <section class="hero">${SCENE}<div class="hero-t"><h1>Loup-garou</h1><p>Le téléphone fait le narrateur. Choisissez votre façon de jouer, la voix vous guide.</p></div></section>
+  <section class="hero">${SCENE}<div class="hero-t"><h1>Loup-garou</h1><p>Le téléphone raconte la partie. Choisissez votre façon de jouer, la voix vous guide.</p></div></section>
   <section class="pane joinbox"><h2>Un ami a créé une partie ?</h2>
     <button id="join" class="big">Rejoindre la partie d'un ami</button>
     ${recent ? `<button id="rejoin" class="ghost" style="width:100%;margin-top:8px">Revenir dans la partie ${esc(sess.code)}</button>` : ''}
@@ -934,7 +958,7 @@ function renderSetup() {
     <label class="opt"><span>Élire un Maire (sa voix compte double)</span><input type="checkbox" id="o-cap" ${opts.captain ? 'checked' : ''}></label>
     <label class="opt"><span>Paroles des bots</span><select id="o-btalk"><option value="accuse" ${opts.botTalk !== 'react' ? 'selected' : ''}>Une accusation par jour</option><option value="react" ${opts.botTalk === 'react' ? 'selected' : ''}>Accusations et réactions</option></select></label>
     <label class="opt"><span>Durée du débat</span><select id="o-deb">${[2,3,4,5,6,8,10,0].map(m => `<option value="${m}" ${opts.debate == m ? 'selected' : ''}>${m ? m + ' minutes' : 'Illimitée'}</option>`).join('')}</select></label>
-    <label class="opt"><span>Voix du narrateur</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
+    <label class="opt"><span>La voix lit les annonces${opts.mode === 'meneur' ? '<small class="night" style="display:block;font-size:14px;font-weight:600">Décoché : le texte s\'affiche en grand et le narrateur le lit à son rythme.</small>' : ''}</span><input type="checkbox" id="o-sp" ${opts.speech ? 'checked' : ''}></label>
     <label class="opt"><span>Ambiance sonore la nuit (grillons)</span><input type="checkbox" id="o-amb" ${opts.ambient ? 'checked' : ''}></label>
     <label class="opt"><span>Bruitages : vrais sons (loup, coq, glas, cœur, cloches)</span><input type="checkbox" id="o-sfx" ${opts.sfx !== false ? 'checked' : ''}></label>
     <p id="nar-st" class="night" style="font-size:14px;margin:6px 0"></p>
@@ -1007,7 +1031,7 @@ function renderSetup() {
   };
   lobbyRefresh = () => { if (!S && $('#lobby')) { drawLobby(); drawRoles(); } };
   const roleRow = k => { const r = ROLES[k], v = comp[k] || 0, av = availRole(k);
-    return `<div class="role ${av ? '' : 'off'}" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${av ? TEAM[r.team] : 'Seulement avec un meneur ou un téléphone par joueur'}</small></summary><p>${esc(r.d)}</p></details>
+    return `<div class="role ${av ? '' : 'off'}" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${av ? TEAM[r.team] : 'Seulement avec un narrateur ou un téléphone par joueur'}</small></summary><p>${esc(r.d)}</p></details>
       <div class="cnt"><button data-k="${k}" data-d="-1" aria-label="Retirer ${esc(r.n)}" ${v ? '' : 'disabled'}>−</button><b style="color:var(--ink)">${v}</b><button data-k="${k}" data-d="1" aria-label="Ajouter ${esc(r.n)}" ${v >= r.max || !av ? 'disabled' : ''}>+</button></div></div>`; };
   const drawRoles = () => {
     const open = [...app.querySelectorAll('.role details[open]')].map(d => d.closest('.role').querySelector('[data-k]').dataset.k);
@@ -1051,10 +1075,10 @@ const RULES = {
     <li>La nuit, le téléphone fait 2 tours de table : quand on te le donne, joue puis passe-le.</li>
     <li>1er tour : pouvoirs et vote des loups. 2e tour : Sorcière et infos reçues.</li>
     <li>Le jour : débat, vote à main levée, on indique le résultat.</li></ol>`,
-  meneur: `<ol><li>Le meneur ne joue pas et garde le téléphone.</li>
+  meneur: `<ol><li>Le narrateur ne joue pas et garde le téléphone.</li>
     <li>Il montre sa carte à chaque joueur.</li>
-    <li>La nuit, le joueur appelé montre son choix du doigt, le meneur le touche.</li>
-    <li>Toutes les cartes : menu ☰ → « Tableau du meneur ».</li></ol>`,
+    <li>La nuit, le joueur appelé montre son choix du doigt, le narrateur le touche.</li>
+    <li>Toutes les cartes : menu ☰ → « Tableau du narrateur ».</li></ol>`,
   multi: `<ol><li>L'hôte crée la partie, les autres scannent le QR code ou tapent le code.</li>
     <li>L'hôte accepte chaque arrivant.</li>
     <li>La nuit, chacun joue sur son téléphone, tête baissée.</li>
@@ -1124,11 +1148,11 @@ async function distribute() {
   }
   for (const p of S.players) {
     if (p.bot) continue;
-    await ui(MODE === 'meneur' ? `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Meneur, appelle</p><h1>${esc(p.name)}</h1><p class="night">Montre-lui l'écran, à lui seul.</p><button data-a="go" class="big">Montrer la carte de ${esc(p.name)}</button></div>`
+    await ui(MODE === 'meneur' ? `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Narrateur, appelle</p><h1>${esc(p.name)}</h1><p class="night">Montre-lui l'écran, à lui seul.</p><button data-a="go" class="big">Montrer la carte de ${esc(p.name)}</button></div>`
       : `<div class="scr">${icon('lune', 'sym night')}<p class="lead">Passe le téléphone à</p><h1>${esc(p.name)}</h1><p class="night">Les autres ne regardent pas l'écran.</p><button data-a="go" class="big">Je suis ${esc(p.name)} : voir ma carte</button></div>`);
     await ui(`<div class="scr"><p class="lead">${esc(p.name)}, ta carte :</p>${secretCard(p.role, `<p><b>Objectif :</b> ${esc(ROLES[p.role].g)}</p>`)}<button data-a="ok" class="big moon">J'ai retenu, cacher ma carte</button></div>`);
   }
-  await ui(`<div class="scr"><h2>Tout le monde connaît sa carte</h2><p class="lead">${MODE === 'table' ? 'Posez le téléphone au centre de la table, son au maximum.' : MODE === 'meneur' ? 'Meneur, garde le téléphone : tu as toutes les cartes sous la main (menu ☰ → Tableau du meneur).' : 'Posez le téléphone au milieu de la table, écran vers le haut, son au maximum.'}</p><button data-a="go" class="big">${first}</button></div>`, {go: () => { prime(); return 'go'; }});
+  await ui(`<div class="scr"><h2>Tout le monde connaît sa carte</h2><p class="lead">${MODE === 'table' ? 'Posez le téléphone au centre de la table, son au maximum.' : MODE === 'meneur' ? 'Narrateur, garde le téléphone : tu as toutes les cartes sous la main (menu ☰ → Tableau du narrateur).' : 'Posez le téléphone au milieu de la table, écran vers le haut, son au maximum.'}</p><button data-a="go" class="big">${first}</button></div>`, {go: () => { prime(); return 'go'; }});
 }
 
 // Voisins directs encore en vie (gauche = joueur suivant dans la liste, sens horaire)
@@ -1294,7 +1318,7 @@ async function mturn(role, {call, sleep, act, power, who, active}) {
 /* ----- Actions des rôles (communes aux trois modes) ----- */
 const C = () => MODE === 'center' || MODE === 'meneur';
 const touchBots = (ids, txt) => { const hs = ids.map(P).filter(p => !p.bot); return hs.length ? touch(hs.length === ids.length ? txt : esc(hs.map(p => p.name).join(' et '))) : 'Ce sont des bots : personne à toucher.'; };
-const touch = who => MODE === 'meneur' ? `Meneur : va toucher discrètement l'épaule ${/^des /.test(who) ? who : 'de ' + who}.` : `Repose le téléphone, puis va toucher discrètement l'épaule ${/^des /.test(who) ? who : 'de ' + who} avant de te rendormir.`;
+const touch = who => MODE === 'meneur' ? `Narrateur : va toucher discrètement l'épaule ${/^des /.test(who) ? who : 'de ' + who}.` : `Repose le téléphone, puis va toucher discrètement l'épaule ${/^des /.test(who) ? who : 'de ' + who} avant de te rendormir.`;
 function doSwap(p, t) {
   const nr = t.role; t.role = 'voleur'; p.role = nr; S.robbed = t.id;
   S.log.push(`Le Voleur (${p.name}) vole la carte de ${t.name} et devient ${rn(nr)}.`);
@@ -1430,7 +1454,7 @@ async function night() {
 
   if (n1 && has('voleur')) {
     await turn('voleur', {call: callM('Voleur'), sleep: 'Voleur, rendors-toi.', power: false, act: p => A.voleur(p, N)});
-    await turn('vole', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Voleur vient de te toucher l'épaule, ouvre les yeux. Prends le téléphone.", sleep: 'Joueur volé, rendors-toi.', power: false, info: true,
+    await turn('vole', {call: MODE === 'meneur' ? "Joueur que le narrateur vient de toucher, ouvre les yeux." : "Si le Voleur vient de te toucher l'épaule, ouvre les yeux. Prends le téléphone.", sleep: 'Joueur volé, rendors-toi.', power: false, info: true,
       who: () => S.robbed != null ? P(S.robbed) : null,
       act: p => askOk(p.id, `<p class="lead">${esc(p.name)}, le Voleur a pris ta carte. Ta nouvelle carte :</p>${secretCard('voleur', '<p><b>Son pouvoir ne servait que la première nuit : tu joues désormais comme un Simple Villageois.</b></p>')}`, 'Compris')});
   }
@@ -1446,10 +1470,10 @@ async function night() {
   if (has('voyante')) await turn('voyante', {call: callM('Voyante'), sleep: 'Voyante, rendors-toi.', act: p => A.voyante(p)});
   if (has('renard')) await turn('renard', {call: callM('Renard'), sleep: 'Renard, rendors-toi.', active: S.foxPower, act: p => A.renard(p)});
   await turn('loup', {
-    call: MODE === 'multi' ? 'Loups-Garous, choisissez votre victime sur votre téléphone.' : MODE === 'meneur' ? (n1 ? 'Loups-Garous, ouvrez les yeux et reconnaissez-vous. Désignez votre victime au meneur.' : 'Loups-Garous, ouvrez les yeux et désignez votre victime au meneur.') : n1 ? "Loups-Garous, ouvrez les yeux et reconnaissez-vous. Mettez-vous d'accord en silence sur une victime, puis l'un de vous prend le téléphone." : pickV(['Loups-Garous, ouvrez les yeux.', 'Un hurlement déchire la nuit. Loups-Garous, ouvrez les yeux.', 'La meute s\'éveille. Loups-Garous, ouvrez les yeux.']) + " Choisissez votre victime en silence, puis l'un de vous prend le téléphone.",
+    call: MODE === 'multi' ? 'Loups-Garous, choisissez votre victime sur votre téléphone.' : MODE === 'meneur' ? (n1 ? 'Loups-Garous, ouvrez les yeux et reconnaissez-vous. Désignez votre victime au narrateur.' : 'Loups-Garous, ouvrez les yeux et désignez votre victime au narrateur.') : n1 ? "Loups-Garous, ouvrez les yeux et reconnaissez-vous. Mettez-vous d'accord en silence sur une victime, puis l'un de vous prend le téléphone." : pickV(['Loups-Garous, ouvrez les yeux.', 'Un hurlement déchire la nuit. Loups-Garous, ouvrez les yeux.', 'La meute s\'éveille. Loups-Garous, ouvrez les yeux.']) + " Choisissez votre victime en silence, puis l'un de vous prend le téléphone.",
     sleep: LINES.wolvesSleep(), power: false, who: () => alive().find(w => isWolf(w) && !w.bot) || alive().find(isWolf), act: () => wolvesAct(N)
   });
-  if (has('infect')) await turn('infecte', {call: MODE === 'meneur' ? "Joueur que le meneur vient de toucher, ouvre les yeux." : "Si le Père des Loups vient de te toucher l'épaule, ouvre les yeux. Prends le téléphone.", sleep: 'Joueur infecté, rendors-toi.', power: false, info: true,
+  if (has('infect')) await turn('infecte', {call: MODE === 'meneur' ? "Joueur que le narrateur vient de toucher, ouvre les yeux." : "Si le Père des Loups vient de te toucher l'épaule, ouvre les yeux. Prends le téléphone.", sleep: 'Joueur infecté, rendors-toi.', power: false, info: true,
     who: () => N.infect != null ? P(N.infect) : null,
     act: p => askOk(p.id, `<p class="lead">${esc(p.name)}, tu as été infecté : tu es désormais un <b>Loup-Garou</b>. Tu te réveilleras avec la meute dès la prochaine nuit et tu gagnes avec elle. Tu gardes ta carte et son pouvoir :</p>${secretCard(p.role)}`, 'Compris')});
   if (has('gml')) await turn('gml', {call: callM('Grand Méchant Loup'), sleep: 'Grand Méchant Loup, rendors-toi.', power: false, active: !S.wolfDied, act: p => A.gml(p, N)});
@@ -1571,7 +1595,7 @@ async function kill(list) {
     if (p.role === 'chasseur' && !S.powersLost) {
       const ids = alive().filter(x => !q.some(y => y.id === x.id)).map(x => x.id);
       if (ids.length) {
-        await say(`Le Chasseur est tombé : ${p.name}. ` + (MODE === 'multi' ? 'Désigne sur ton téléphone qui tu emportes avec toi.' : MODE === 'meneur' ? 'Désigne au meneur qui tu emportes avec toi.' : 'Prends le téléphone et désigne qui tu emportes avec toi.'));
+        await say(`Le Chasseur est tombé : ${p.name}. ` + (MODE === 'multi' ? 'Désigne sur ton téléphone qui tu emportes avec toi.' : MODE === 'meneur' ? 'Désigne au narrateur qui tu emportes avec toi.' : 'Prends le téléphone et désigne qui tu emportes avec toi.'));
         const [id] = await pickFor(p.id, {title: `${esc(p.name)}, qui abats-tu ?`, ids, ok: 'Tirer'});
         if (id != null) q.push({id, cause: 'chasseur'});
       }
@@ -1819,7 +1843,7 @@ async function vote0() {
       S.log.push(`La Servante dévouée (${sv.name}) prend la place de ${p.name} et devient ${rn(taken)}.`);
       note(sv, `Tu t'es dévouée : tu as repris la carte de ${p.name}. Tu es désormais ${rn(taken)}.`);
       await say('La Servante dévouée se dévoue ! Elle reprend sa carte en secret.');
-      if (MODE !== 'multi' && !sv.bot) await ok(`<p class="lead">${MODE === 'meneur' ? `Meneur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p>${secretCard(taken)}`, 'Cacher la carte');
+      if (MODE !== 'multi' && !sv.bot) await ok(`<p class="lead">${MODE === 'meneur' ? `Narrateur, montre l'écran à ${esc(sv.name)} seulement.` : `${esc(sv.name)}, prends le téléphone : les autres ne regardent pas.`}</p>${secretCard(taken)}`, 'Cacher la carte');
       return [{id: p.id, cause: 'vote'}];
     }
     if (p.role === 'idiot' && !p.idiot && !S.powersLost) {
@@ -1890,11 +1914,13 @@ $('#mbtn').onclick = () => {
   $('#m-force').hidden = !(NET.host && S && MODE === 'multi');
   $('#m-board').hidden = !(S && MODE === 'meneur'); $('#m-boardv').hidden = true;
   $('#m-rep').hidden = NET.client;
+  $('#m-read').hidden = !(S && MODE === 'meneur'); $('#m-read').textContent = opts.speech ? 'Lire les annonces moi-même' : 'Laisser la voix lire les annonces';
   $('#m-quit').textContent = NET.client ? 'Quitter la partie' : 'Abandonner la partie';
 };
 $('#m-close').onclick = () => { $('#menu').hidden = true; };
 // Ne coupe pas l'annonce en cours : la répétition est mise à la suite.
-$('#m-rep').onclick = () => { $('#menu').hidden = true; if (lastSaid && opts.speech && !SPEAKING) { const t = lastSaid, sv = sub.textContent; say(t).then(() => { sub.textContent = sv; }); } };
+$('#m-rep').onclick = () => { $('#menu').hidden = true; if (lastSaid && readMode()) { if (!READ.n) say(lastSaid); return; } if (lastSaid && opts.speech && !SPEAKING) { const t = lastSaid, sv = sub.textContent; say(t).then(() => { sub.textContent = sv; }); } };
+$('#m-read').onclick = () => { opts.speech = !opts.speech; save(); $('#menu').hidden = true; if (opts.speech) { prime(); narLoad(); } };
 $('#m-force').onclick = () => { $('#menu').hidden = true; forceAll(); };
 $('#m-board').onclick = () => {
   const v = $('#m-boardv'); if (!S) return;

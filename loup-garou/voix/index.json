@@ -47,8 +47,6 @@
 "mettez-vous d'accord en silence sur une victime, puis l'un de vous prend le téléphone": "p046.mp3",
 "loups-garous, ouvrez les yeux": "p047.mp3",
 "choisissez votre victime en silence, puis l'un de vous prend le téléphone": "p048.mp3",
-"loups-garous, ouvrez les yeux et désignez votre victime au meneur": "p049.mp3",
-"désignez votre victime au meneur": "p050.mp3",
 "loups-garous, choisissez votre victime sur votre téléphone": "p051.mp3",
 "les loups-garous se rendorment": "p052.mp3",
 "tous les loups-garous sont morts": "p053.mp3",
@@ -62,7 +60,6 @@
 "personne ne gagne": "p061.mp3",
 "le chasseur est tombé": "p062.mp3",
 "prends le téléphone et désigne qui tu emportes avec toi": "p063.mp3",
-"désigne au meneur qui tu emportes avec toi": "p064.mp3",
 "désigne sur ton téléphone qui tu emportes avec toi": "p065.mp3",
 "le chasseur fait feu": "p066.mp3",
 "il abat": "p067.mp3",
@@ -111,7 +108,6 @@
 "les joueurs charmés, rendormez-vous": "p110.mp3",
 "si le voleur vient de te toucher l'épaule, ouvre les yeux": "p111.mp3",
 "si le père des loups vient de te toucher l'épaule, ouvre les yeux": "p112.mp3",
-"joueur que le meneur vient de toucher, ouvre les yeux": "p113.mp3",
 "joueur volé, rendors-toi": "p114.mp3",
 "joueur infecté, rendors-toi": "p115.mp3",
 "loup-garou": "p116.mp3",
@@ -250,5 +246,9 @@
 "', frere": "p249.mp3",
 "'vous êtes du même camp": "p250.mp3",
 "tant qu\\'aucun loup n\\'est mort, tu dévores une seconde victime": "p251.mp3",
-"tu peux la sauver, ou empoisonner quelqu\\'un": "p252.mp3"
+"tu peux la sauver, ou empoisonner quelqu\\'un": "p252.mp3",
+"loups-garous, ouvrez les yeux et désignez votre victime au narrateur": "p049b.mp3",
+"désignez votre victime au narrateur": "p050b.mp3",
+"désigne au narrateur qui tu emportes avec toi": "p064b.mp3",
+"joueur que le narrateur vient de toucher, ouvre les yeux": "p113b.mp3"
 }

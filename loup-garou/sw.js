@@ -1,5 +1,5 @@
 // Cache hors connexion du Loup-garou. Changer V à chaque mise à jour importante.
-const V = 'loup-garou-v7';
+const V = 'loup-garou-v8';
 // Sons, phrases enregistrées et narratrice : fichiers qui ne changent pas (nouveau nom à chaque nouvelle version), gardés à part.
 const M = 'loup-garou-medias-1';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
