@@ -833,28 +833,28 @@ ${[[30,30],[70,60],[120,22],[160,70],[200,35],[350,30],[380,90],[240,15],[95,100
 
 const curNames = () => opts.mode === 'multi' ? (syncHostSeat(), NET.seats.map(s => s.name)) : names;
 function totalCards() { return ORDER.reduce((s, k) => s + (comp[k] || 0), 0); }
-// Niveaux de la composition conseillée : même nombre de loups, de plus en plus de pouvoirs.
+// Niveaux de la composition conseillée : de plus en plus de pouvoirs. Seuils réglés par simulation (parties de bots).
 const LEVELS = [
   {id: 'debutant', n: 'Débutant', d: 'Beaucoup de Simples Villageois et trois pouvoirs faciles au maximum : Voyante, Sorcière, Chasseur.'},
   {id: 'normal', n: 'Normal', d: 'Les pouvoirs classiques, et encore des Simples Villageois.'},
-  {id: 'corse', n: 'Corsé', d: 'Presque tout le monde a un pouvoir, et dès 8 joueurs les loups ont aussi des rôles spéciaux.'}
+  {id: 'corse', n: 'Corsé', d: 'Presque tout le monde a un pouvoir, et dès 10 joueurs les loups ont aussi des rôles spéciaux.'}
 ];
 function compFor(level) {
-  const n = curNames().length, c = {}, wolves = n <= 6 ? 1 : n <= 11 ? 2 : n <= 17 ? 3 : 4;
+  const n = curNames().length, c = {}, wolves = n <= 5 || (n === 6 && level !== 'corse') ? 1 : n <= 11 ? 2 : n <= 17 ? 3 : 4;
   // Au centre, les rôles qui touchent l'épaule des joueurs doivent aller à des humains.
   let touch = opts.mode === 'center' && curNames().some(isBotName) ? curNames().filter(x => !isBotName(x)).length : 99;
   const can = k => { if (!availRole(k)) return false; if (TOUCH_ROLES.includes(k)) { if (touch < 1) return false; touch--; } return true; };
   c.loup = wolves;
   if (level === 'corse') {
-    if (n >= 8 && can('infect')) { c.loup--; c.infect = 1; }
+    if (n >= 10 && n !== 12 && can('infect')) { c.loup--; c.infect = 1; }
     if (n >= 12) { c.loup--; c.loupblanc = 1; }
-    if (n >= 18) { c.loup--; c.gml = 1; }
+    if (n >= 20) { c.loup--; c.gml = 1; }
     let free = n - wolves - Math.floor(n / 7);
     for (const k of ['voyante', 'sorciere', 'chasseur', 'cupidon', 'salvateur', 'petitefille', 'ancien', 'renard', 'corbeau', 'enfant', 'montreur', 'chienloup', 'idiot', 'chevalier', 'flute', 'servante', 'bouc', 'juge']) {
       if (free < 1) break; if (can(k)) { c[k] = 1; free--; }
     }
   } else {
-    const from = level === 'debutant' ? {voyante: 0, sorciere: 7, chasseur: 9} : {voyante: 0, sorciere: 5, chasseur: 7, cupidon: 8, petitefille: 9, salvateur: 15, ancien: 17, idiot: 19, renard: 21};
+    const from = level === 'debutant' ? {voyante: 0, sorciere: 7, chasseur: 7} : {voyante: 0, sorciere: 5, chasseur: 7, cupidon: 8, petitefille: 9, salvateur: 15, ancien: 17, idiot: 19, renard: 21};
     for (const k in from) if (n >= from[k] && can(k)) c[k] = 1;
   }
   c.villageois = Math.max(0, n - Object.values(c).reduce((a, b) => a + b, 0));
