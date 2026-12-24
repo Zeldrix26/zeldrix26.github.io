@@ -398,6 +398,7 @@ function playBuf(bf, conteuse, done) {
   src.connect(c.destination);
   let over = false; const go = () => { if (over) return; over = true; clearTimeout(to); done(); };
   src.onended = go; const to = setTimeout(go, (bf.duration / (conteuse ? .95 : 1) + 2) * 1000); src.start();
+  return () => { try { src.stop(); } catch (e) {} };
 }
 // Parmi plusieurs formulations, préférer celles que la voix enregistrée sait dire.
 function pickV(arr) {
@@ -409,22 +410,32 @@ const MOODS = {day: {r: 1, p: 1}, night: {r: .88, p: .85}, grave: {r: .82, p: .7
 // Mode « avec un narrateur », voix coupée : le texte reste affiché en grand jusqu'à « C'est lu ».
 const READ = {q: Promise.resolve(), n: 0};
 const readMode = () => MODE === 'meneur' && !!S && !opts.speech && (!FAST || window.__READ);
-function readAloud(text) {
-  const g = GID; READ.n++;
+function readAloud(text, mood) {
+  const g = GID;
+  if (READ.g !== g) { READ.g = g; READ.n = 0; READ.q = Promise.resolve(); }
+  READ.n++;
   const job = READ.q.then(() => new Promise(res => {
-    if (g !== GID) { READ.n = Math.max(0, READ.n - 1); return res(false); }
+    if (g !== GID) return res(false);
+    if (!readMode()) return res('voice');
     $('#read-t').innerHTML = (text.replace(/🤖\s*/g, '').match(/[^.!?…]+[.!?…]*\s*/g) || [text]).map(x => x.trim()).filter(x => /[\p{L}\d]/u.test(x)).map(x => `<p>${esc(x)}</p>`).join('');
     sub.classList.remove('on'); $('#read').hidden = false; $('#read').scrollTop = 0;
-    READ.done = ok => { READ.done = null; READ.n = Math.max(0, READ.n - 1); $('#read').hidden = true; if (ok) sub.classList.add('on'); res(ok); };
-  }));
-  READ.q = job; return new Promise(r => job.then(ok => { if (ok && g === GID) r(); }));
+    READ.done = ok => { READ.done = null; $('#read').hidden = true; if (ok) sub.classList.add('on'); res(ok); };
+  })).then(ok => { if (g === GID) READ.n = Math.max(0, READ.n - 1); return ok; });
+  READ.q = job;
+  return new Promise(r => job.then(ok => { if (!ok || g !== GID) return; if (ok === 'voice') say(text, mood).then(r); else r(); }));
 }
 function readStop() { if (READ.done) READ.done(false); }
+// Annonces en train d'être dites par la voix : « Lire les annonces moi-même » les coupe et les affiche en grand.
+const TALK = new Set();
+function switchReader() {
+  if (opts.speech) { if (READ.done) READ.done('voice'); return; }
+  const cur = [...TALK]; TALK.clear(); cur.forEach(t => t());
+}
 $('#read-ok').onclick = () => { if (READ.done) READ.done(true); };
 function say(text, mood) {
   const g = GID;
   lastSaid = text;
-  if (readMode()) { sub.textContent = text; return readAloud(text); }
+  if (readMode()) { sub.textContent = text; return readAloud(text, mood); }
   sub.textContent = text; sub.classList.add('on');
   if (NET.host) broadcast({t: 'sub', text});
   return new Promise(res => {
@@ -434,20 +445,29 @@ function say(text, mood) {
     const m = MOODS[mood || (S && S.phase === 'night' ? 'night' : 'day')] || MOODS.day;
     text = text.replace(/🤖\s*/g, '');
     const parts = (text.match(SPLIT) || [text]).map(x => x.trim()).filter(Boolean);
-    let i = 0;
+    let i = 0, cut = false, stop = null;
+    const full = text, cutover = () => {
+      if (done || cut || g !== GID) return;
+      cut = true; SPEAKING = Math.max(0, SPEAKING - 1);
+      try { if (stop) stop(); speechSynthesis.cancel(); } catch (e) {}
+      readAloud(full, mood).then(() => { done = true; res(); });
+    };
+    TALK.add(cutover);
     // Les phrases qui ne sont pas enregistrées sont calculées tout de suite, pendant que les premières sont dites.
     const pre = parts.map(p => voxHas(p) ? null : narBuf(p));
     SPEAKING++;
-    const fin0 = fin; const fin1 = () => { SPEAKING = Math.max(0, SPEAKING - 1); fin0(); };
+    const fin0 = fin; const fin1 = () => { if (cut) return; TALK.delete(cutover); SPEAKING = Math.max(0, SPEAKING - 1); fin0(); };
     const next = async () => {
-      if (g !== GID) { SPEAKING = Math.max(0, SPEAKING - 1); return; }
+      if (cut) return;
+      if (g !== GID) { TALK.delete(cutover); SPEAKING = Math.max(0, SPEAKING - 1); return; }
       if (i >= parts.length) return fin1();
       const part = parts[i];
       if (AMB.ctx) {
         const bf = voxHas(part) ? await voxBuf(vkey(part)) : pre[i] ? await pre[i] : null;
+        if (cut) return;
         if (bf && g === GID) {
           const rec = voxHas(part); i++;
-          try { playBuf(bf, !rec, () => setTimeout(next, i < parts.length ? 250 : 0)); return; }
+          try { stop = playBuf(bf, !rec, () => setTimeout(next, i < parts.length ? 250 : 0)); return; }
           catch (e) { /* bascule sur la voix du téléphone */ i--; }
         }
       }
@@ -468,12 +488,15 @@ const wait = t => { const g = GID; return new Promise(r => setTimeout(() => g ==
 
 /* ---------- Écrans ---------- */
 // ui(html, handlers, timeout) : écran local, résout avec l'action cliquée (data-a) ou 'timeout'
+// Choix pris en compte : les boutons s'éteignent pendant l'annonce qui suit.
+const spent = root => { if (root) root.querySelectorAll('button').forEach(b => { b.disabled = true; }); };
 function ui(html, acts = {}, timeout = 0) {
   const g = GID; RT++;
   return new Promise(res => {
     let done = false;
-    const end = v => { if (done || g !== GID) return; done = true; clearTimeout(to); res(v); };
+    const end = v => { if (done || g !== GID) return; done = true; clearTimeout(to); spent(root); res(v); };
     app.innerHTML = html; window.scrollTo(0, 0);
+    const root = app.firstElementChild;
     app.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.a;
       if (acts[a]) { const r = acts[a](b); if (r !== undefined && r !== false) end(r); }
@@ -487,7 +510,7 @@ let RT = 0;
 function screenLocal(spec) {
   const my = ++RT;
   return new Promise(res => {
-    const done = v => { if (my === RT) res(v); };
+    const done = v => { if (my === RT) { if (!NET.client) spent(app.firstElementChild); res(v); } };
     if (spec.k === 'pick') return renderPick(spec, done);
     const bs = spec.btns || [];
     app.innerHTML = `<div class="scr">${spec.html}${bs.length ? `<div class="row" style="flex-direction:column">${bs.map(b => `<button data-b="${esc(b.a)}" class="${b.c || 'big moon'}">${b.l}</button>`).join('')}</div>` : ''}</div>`;
@@ -1275,8 +1298,8 @@ async function turn(role, {call, sleep, act, power = true, phone = true, who = n
       await act(actor);
       await ui(`<div class="scr">${head}<p class="lead">${esc(actor.name)} a joué.</p><button data-a="ok" class="big moon">Continuer</button></div>`);
     } else if (real) {
-      const nm = role === 'loup' ? alive().filter(isWolf).map(x => x.name).join(', ') : actor.name;
-      await ui(`<div class="scr">${head}<p class="lead">${role === 'loup' ? 'Ce sont' : "C'est"} <b>${esc(nm)}</b>. Attends ${role === 'loup' ? 'qu\'ils te désignent leur choix' : 'son choix'}, puis touche-le sur l'écran.</p><button data-a="ok" class="big">Continuer</button></div>`);
+      const pack = role === 'loup' ? alive().filter(isWolf) : [actor], many = pack.length > 1, nm = pack.map(x => x.name).join(', ');
+      await ui(`<div class="scr">${head}<p class="lead">${many ? 'Ce sont' : "C'est"} <b>${esc(nm)}</b>. Attends ${many ? 'qu\'ils te désignent leur choix' : 'son choix'}, puis touche-le sur l'écran.</p><button data-a="ok" class="big">Continuer</button></div>`);
       await act(actor);
     } else await ui(`<div class="scr">${head}<p class="lead">Personne ne joue ce rôle (mort, absent ou sans pouvoir). Laisse passer quelques secondes pour ne rien trahir, puis continue.</p><button data-a="ok" class="big moon">Continuer</button></div>`);
     await say(sleep); return;
@@ -1653,6 +1676,7 @@ async function phoneVote(title, cand, {weights = true} = {}) {
   if (weights && S.crow != null && P(S.crow).alive) score[S.crow] = (score[S.crow] || 0) + 2;
   const max = Math.max(0, ...Object.values(score));
   const top = max ? Object.keys(score).filter(k => score[k] === max).map(Number) : [];
+  top.by = Object.fromEntries(votes.map(({v, t}) => [v.id, t]));
   const rows = votes.map(({v, t}) => `<li>${esc(v.name)} → ${t != null ? esc(P(t).name) : '<i>n\'a pas voté</i>'}</li>`).join('');
   const tot = Object.keys(score).sort((a, b) => score[b] - score[a]).map(k => `${esc(P(+k).name)} : ${score[k]}`).join(' · ');
   showAll({k: 'html', html: `<h2>Résultat du vote</h2><p class="lead">${tot || 'Aucune voix'}</p><ul class="rules" style="text-align:left">${rows}</ul>`});
@@ -1806,16 +1830,17 @@ async function debate() {
 
 async function vote() { SFX.heartOn(); try { return await vote0(); } finally { SFX.heartOff(); } }
 async function vote0() {
-  let chosen = null;
+  let chosen = null, tied = null, mvote = null;
   if (MODE === 'multi') {
     await say('Votez sur votre téléphone : qui le village doit-il éliminer ?');
     const top = await phoneVote('Contre qui votes-tu ?', alive().map(x => x.id));
     if (!top.length) { await say('Personne n\'a voté : personne n\'est éliminé aujourd\'hui.'); return []; }
-    if (top.length === 1) chosen = top[0];
+    if (top.length === 1) chosen = top[0]; else { tied = top; mvote = top.by[S.mayor]; }
   } else {
     const voters = alive().filter(p => !p.idiot).length;
     const bv = alive().filter(p => p.bot && !p.idiot).map(b => ({v: b, t: botTarget(b, alive().map(x => x.id))})).filter(x => x.t != null);
     const humans = alive().filter(p => !p.bot);
+    const mb = bv.find(x => x.v.id === S.mayor); if (mb) mvote = mb.t;
     if (bv.length) await say('Les bots votent : ' + bv.map(x => `${x.v.name} contre ${P(x.t).name}`).join(', ') + '.');
     if (humans.length <= 1 && bv.length) {
       // Une seule personne (ou aucune) : le téléphone fait le compte.
@@ -1826,7 +1851,7 @@ async function vote0() {
       if (S.crow != null && P(S.crow).alive) add(S.crow, 2);
       const max = Math.max(...Object.values(score)), top = Object.keys(score).filter(k => score[k] === max).map(Number);
       await say('Résultat : ' + Object.keys(score).sort((a, b) => score[b] - score[a]).map(k => `${P(+k).name}, ${score[k]} voix`).join(' ; ') + '.');
-      if (top.length === 1) chosen = top[0];
+      if (top.length === 1) chosen = top[0]; else tied = top;
     } else {
       await say('Votez à main levée. Puis indiquez sur le téléphone qui le village élimine.');
       const bc = {}; bv.forEach(x => bc[x.t] = (bc[x.t] || 0) + (x.v.id === S.mayor ? 2 : 1));
@@ -1862,7 +1887,8 @@ async function vote0() {
   }
   if (S.mayor != null && P(S.mayor).alive) {
     await say(`Égalité. Maire, c'est à toi de trancher${MODE === 'multi' ? ' sur ton téléphone' : ''}.`);
-    const ids = await pickFor(S.mayor, {title: 'Maire, qui est éliminé ?', ids: alive().map(x => x.id), none: 'Personne', ok: 'Éliminer'});
+    const among = tied && tied.length ? tied.filter(i => P(i).alive) : alive().map(x => x.id);
+    const ids = P(S.mayor).bot && mvote != null && among.includes(mvote) ? [mvote] : await pickFor(S.mayor, {title: 'Maire, qui est éliminé ?', ids: among, none: 'Personne', ok: 'Éliminer'});
     return ids.length ? [{id: ids[0], cause: 'vote'}] : [];
   }
   await say('Égalité. Le village ne parvient pas à se décider : personne n\'est éliminé aujourd\'hui.');
@@ -1920,7 +1946,7 @@ $('#mbtn').onclick = () => {
 $('#m-close').onclick = () => { $('#menu').hidden = true; };
 // Ne coupe pas l'annonce en cours : la répétition est mise à la suite.
 $('#m-rep').onclick = () => { $('#menu').hidden = true; if (lastSaid && readMode()) { if (!READ.n) say(lastSaid); return; } if (lastSaid && opts.speech && !SPEAKING) { const t = lastSaid, sv = sub.textContent; say(t).then(() => { sub.textContent = sv; }); } };
-$('#m-read').onclick = () => { opts.speech = !opts.speech; save(); $('#menu').hidden = true; if (opts.speech) { prime(); narLoad(); } };
+$('#m-read').onclick = () => { opts.speech = !opts.speech; save(); $('#menu').hidden = true; if (opts.speech) { prime(); narLoad(); } switchReader(); };
 $('#m-force').onclick = () => { $('#menu').hidden = true; forceAll(); };
 $('#m-board').onclick = () => {
   const v = $('#m-boardv'); if (!S) return;
