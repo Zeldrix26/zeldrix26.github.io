@@ -98,6 +98,9 @@ input,select{background:var(--p1);color:var(--ink);border:2px solid var(--line);
 .mode{text-align:left;background:var(--p2);border:3px solid transparent;padding:14px 16px;font-size:18px}
 .mode small{display:block;color:var(--mut);font-weight:600;font-size:14px;line-height:1.4;margin-top:4px}
 .mode.sel{border-color:var(--red);background:#3b1a2c}
+.lvls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lvls button{background:var(--p2);border:3px solid transparent;padding:10px 4px;font-size:16px}
+.lvls button.sel{border-color:var(--red);background:#3b1a2c}
 .code{font-family:Arial,Helvetica,"Segoe UI",Roboto,sans-serif;font-weight:700;font-size:clamp(40px,12vw,60px);line-height:1.1;letter-spacing:.14em;color:#fff;margin:8px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .qr{display:flex;justify-content:center;margin:8px 0;color-scheme:light}.qr img{display:block;background:#fff;border-radius:12px;width:min(240px,100%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges}
 .know{text-align:left;padding-left:1.2em;margin:12px 0 0}.know li{margin:.4em 0}
@@ -830,24 +833,36 @@ ${[[30,30],[70,60],[120,22],[160,70],[200,35],[350,30],[380,90],[240,15],[95,100
 
 const curNames = () => opts.mode === 'multi' ? (syncHostSeat(), NET.seats.map(s => s.name)) : names;
 function totalCards() { return ORDER.reduce((s, k) => s + (comp[k] || 0), 0); }
-function suggest() {
-  const n = curNames().length; const c = {};
-  c.loup = n <= 6 ? 1 : n <= 11 ? 2 : n <= 17 ? 3 : 4;
-  c.voyante = 1;
-  if (n >= 6) c.sorciere = 1;
-  if (n >= 7) c.chasseur = 1;
-  if (n >= 8) c.cupidon = 1;
-  if (n >= 9) c.petitefille = 1;
-  if (n >= 10) c.montreur = 1;
-  if (n >= 11) c.salvateur = 1;
-  if (n >= 12) { c.loup--; c.loupblanc = 1; }
-  if (n >= 13) c.ancien = 1;
-  if (n >= 14) c.renard = 1;
-  if (n >= 15) c.idiot = 1;
-  const used = Object.values(c).reduce((a, b) => a + b, 0);
-  c.villageois = Math.max(0, n - used);
-  comp = c;
+// Niveaux de la composition conseillée : même nombre de loups, de plus en plus de pouvoirs.
+const LEVELS = [
+  {id: 'debutant', n: 'Débutant', d: 'Beaucoup de Simples Villageois et trois pouvoirs faciles au maximum : Voyante, Sorcière, Chasseur.'},
+  {id: 'normal', n: 'Normal', d: 'Les pouvoirs classiques, et encore des Simples Villageois.'},
+  {id: 'corse', n: 'Corsé', d: 'Presque tout le monde a un pouvoir, et dès 8 joueurs les loups ont aussi des rôles spéciaux.'}
+];
+function compFor(level) {
+  const n = curNames().length, c = {}, wolves = n <= 6 ? 1 : n <= 11 ? 2 : n <= 17 ? 3 : 4;
+  // Au centre, les rôles qui touchent l'épaule des joueurs doivent aller à des humains.
+  let touch = opts.mode === 'center' && curNames().some(isBotName) ? curNames().filter(x => !isBotName(x)).length : 99;
+  const can = k => { if (!availRole(k)) return false; if (TOUCH_ROLES.includes(k)) { if (touch < 1) return false; touch--; } return true; };
+  c.loup = wolves;
+  if (level === 'corse') {
+    if (n >= 8 && can('infect')) { c.loup--; c.infect = 1; }
+    if (n >= 12) { c.loup--; c.loupblanc = 1; }
+    if (n >= 18) { c.loup--; c.gml = 1; }
+    let free = n - wolves - Math.floor(n / 7);
+    for (const k of ['voyante', 'sorciere', 'chasseur', 'cupidon', 'salvateur', 'petitefille', 'ancien', 'renard', 'corbeau', 'enfant', 'montreur', 'chienloup', 'idiot', 'chevalier', 'flute', 'servante', 'bouc', 'juge']) {
+      if (free < 1) break; if (can(k)) { c[k] = 1; free--; }
+    }
+  } else {
+    const from = level === 'debutant' ? {voyante: 0, sorciere: 7, chasseur: 9} : {voyante: 0, sorciere: 5, chasseur: 7, cupidon: 8, petitefille: 9, salvateur: 15, ancien: 17, idiot: 19, renard: 21};
+    for (const k in from) if (n >= from[k] && can(k)) c[k] = 1;
+  }
+  c.villageois = Math.max(0, n - Object.values(c).reduce((a, b) => a + b, 0));
+  return c;
 }
+const curLevel = () => LEVELS.find(l => l.id === opts.level) || LEVELS[1];
+function suggest() { comp = compFor(curLevel().id); }
+const sameComp = (a, b) => ORDER.every(k => (a[k] || 0) === (b[k] || 0));
 const TOUCH_ROLES = ['cupidon', 'voleur', 'infect', 'flute'];
 const availRole = k => !ROLES[k].modes || ROLES[k].modes.includes(opts.mode);
 function problems() {
@@ -910,7 +925,9 @@ function renderSetup() {
     <ol id="plist" class="seats"></ol>
     <div class="row" style="margin-top:10px"><button class="ghost" data-bot="simple">＋ Bot simple</button><button class="ghost" data-bot="ruse">＋ Bot rusé</button></div></section>`}
   <section class="pane"><h2>Cartes</h2><p id="cstat" class="night"></p>
-    <button id="auto" class="ghost" style="width:100%;margin-bottom:6px">Composition conseillée</button>
+    <button id="auto" class="ghost" style="width:100%;margin-bottom:8px">Composition conseillée</button>
+    <div class="lvls" role="group" aria-label="Niveau de la composition conseillée">${LEVELS.map(l => `<button data-lv="${l.id}">${l.n}</button>`).join('')}</div>
+    <p id="lvd" class="night" style="font-size:14px;margin:8px 0 0"></p>
     <h3 style="margin-top:14px;font-size:20px">Jeu de base</h3><div id="r-base"></div>
     <h3 style="margin-top:14px;font-size:20px">Autres personnages</h3><div id="r-ext"></div></section>
   <section class="pane"><h2>Options</h2>
@@ -1000,6 +1017,9 @@ function renderSetup() {
     app.querySelectorAll('.cnt button').forEach(b => b.onclick = () => { const k = b.dataset.k, st = ROLES[k].step || 1; comp[k] = Math.max(0, Math.min(ROLES[k].max, (comp[k] || 0) + st * +b.dataset.d)); save(); drawRoles(); });
     const n = curNames().length;
     $('#cstat').textContent = `${totalCards()} carte${totalCards() > 1 ? 's' : ''} sur ${n} nécessaires (une par joueur).`;
+    const lv = curLevel(), fits = sameComp(comp, compFor(lv.id));
+    app.querySelectorAll('[data-lv]').forEach(b => { const on = fits && b.dataset.lv === lv.id; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on); });
+    $('#lvd').textContent = fits ? lv.d : 'Choisis un niveau : les cartes se règlent toutes seules selon le nombre de joueurs.';
     const pb = problems(); $('#err').textContent = pb || 'Tout est prêt.'; $('#err').className = pb ? '' : 'ok';
     $('#start').disabled = !!pb;
   };
@@ -1009,6 +1029,7 @@ function renderSetup() {
   });
   if (!multi) $('#addf').onsubmit = e => { e.preventDefault(); const v = $('#pname').value.trim(); if (!v || names.length >= 30) return; names.push(v); $('#pname').value = ''; save(); drawPlayers(); drawRoles(); $('#pname').focus(); };
   $('#auto').onclick = () => { suggest(); save(); drawRoles(); };
+  app.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { opts.level = b.dataset.lv; suggest(); save(); drawRoles(); });
   $('#o-cap').onchange = e => { opts.captain = e.target.checked; save(); };
   $('#o-btalk').onchange = e => { opts.botTalk = e.target.value; save(); };
   $('#o-deb').onchange = e => { opts.debate = +e.target.value; save(); };
