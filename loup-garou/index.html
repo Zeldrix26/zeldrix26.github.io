@@ -218,7 +218,7 @@ const ROLES = {
   chasseur:   {n:'Chasseur', team:'village', max:1, c:'#e8a05a', d:"Quand il meurt, quelle qu'en soit la raison, il élimine immédiatement un joueur de son choix.", g:GV},
   cupidon:    {n:'Cupidon', team:'village', max:1, c:'#ff7fb0', d:"La première nuit, il désigne deux amoureux (il peut se choisir). Si l'un meurt, l'autre meurt aussitôt de chagrin. Un couple formé de deux camps différents gagne s'il est le dernier en vie.", g:GV},
   petitefille:{n:'Petite Fille', team:'village', max:1, c:'#ffd166', d:"Pendant le tour des Loups-Garous, elle peut entrouvrir les yeux pour les espionner. Si les loups la surprennent, ils peuvent la choisir comme victime.", g:GV},
-  voleur:     {n:'Voleur', team:'village', max:1, c:'#9fb0c8', d:"La première nuit, il peut échanger sa carte avec celle d'un autre joueur et prendre son rôle. Le joueur volé reçoit la carte Voleur, sans pouvoir : il joue désormais en Simple Villageois.", g:'Celui de la carte volée.'},
+  voleur:     {n:'Voleur', team:'village', max:1, min:16, c:'#9fb0c8', d:"La première nuit, il peut échanger sa carte avec celle d'un autre joueur et prendre son rôle. Le joueur volé reçoit la carte Voleur, sans pouvoir : il joue désormais en Simple Villageois.", g:'Celui de la carte volée.'},
   salvateur:  {n:'Salvateur', team:'village', max:1, c:'#5fd0e0', d:"Chaque nuit, il protège un joueur (lui-même compris) des attaques des loups. Il ne peut pas protéger la même personne deux nuits de suite. Sa protection n'arrête pas la potion de la Sorcière.", g:GV},
   ancien:     {n:'Ancien', team:'village', max:1, c:'#c9b38a', d:"Il survit à la première attaque des loups. S'il est éliminé par le vote du village, la Sorcière ou le Chasseur, tous les villageois perdent leurs pouvoirs.", g:GV},
   idiot:      {n:'Idiot du village', team:'village', max:1, c:'#f28f6b', d:"S'il est désigné par le vote du village, il révèle sa carte et reste en vie, mais ne peut plus voter.", g:GV},
@@ -920,7 +920,7 @@ function compFor(level) {
     if (n >= 12) { c.loup--; c.loupblanc = 1; }
     if (n >= 20) { c.loup--; c.gml = 1; }
     let free = n - wolves - Math.floor(n / 7);
-    for (const k of ['voyante', 'sorciere', 'chasseur', 'cupidon', 'salvateur', 'petitefille', 'ancien', 'renard', 'corbeau', 'enfant', 'montreur', 'chienloup', 'idiot', 'chevalier', 'flute', 'servante', 'bouc', 'juge']) {
+    for (const k of ['voyante', 'sorciere', 'chasseur', 'cupidon', 'salvateur', 'petitefille', 'ancien', 'renard', 'voleur', 'corbeau', 'enfant', ...(n === 17 ? ['chienloup', 'montreur'] : ['montreur', 'chienloup']), 'idiot', 'chevalier', 'flute', 'servante', 'bouc', 'juge']) {
       if (free < 1) break; if (can(k)) { c[k] = 1; free--; }
     }
   } else {
@@ -934,7 +934,10 @@ const curLevel = () => LEVELS.find(l => l.id === opts.level) || LEVELS[1];
 function suggest() { comp = compFor(curLevel().id); }
 const sameComp = (a, b) => ORDER.every(k => (a[k] || 0) === (b[k] || 0));
 const TOUCH_ROLES = ['cupidon', 'voleur', 'infect', 'flute'];
-const availRole = k => !ROLES[k].modes || ROLES[k].modes.includes(opts.mode);
+const modeOk = k => !ROLES[k].modes || ROLES[k].modes.includes(opts.mode);
+// min : nombre de joueurs à partir duquel le rôle est proposé (window.__MIN0 : tests seulement).
+const sizeOk = k => !ROLES[k].min || !!window.__MIN0 || curNames().length >= ROLES[k].min;
+const availRole = k => modeOk(k) && sizeOk(k);
 function problems() {
   if (opts.mode === 'multi') {
     if (!NET.host) return 'Crée d\'abord la partie, puis fais rejoindre les joueurs.';
@@ -953,7 +956,9 @@ function problems() {
   if (bots && !humans) return 'Il faut au moins un joueur humain.';
   const touchN = TOUCH_ROLES.reduce((a, k) => a + (comp[k] || 0), 0);
   if (bots && opts.mode === 'center' && touchN > humans) return `Au centre, Cupidon, le Voleur, l'Infect et le Joueur de flûte doivent être joués par des humains (ils touchent l'épaule des joueurs) : il faut au moins ${touchN} humains, ou retirez ces rôles.`;
-  const off = ORDER.find(k => comp[k] && !availRole(k));
+  const few = ORDER.find(k => comp[k] && !sizeOk(k));
+  if (few) return `${rn(few)} : à partir de ${ROLES[few].min} joueurs seulement. Retirez-le.`;
+  const off = ORDER.find(k => comp[k] && !modeOk(k));
   if (off) return `${rn(off)} : rôle disponible seulement en mode « avec un narrateur » ou « un téléphone par joueur ». Retirez-le ou changez de mode.`;
   if (eaters < 1) return 'Il faut au moins un Loup-Garou (simple, Infect Père des Loups ou Grand Méchant Loup).';
   if (wolves >= n / 2) return 'Trop de Loups-Garous : ils doivent être moins de la moitié des joueurs.';
@@ -1077,7 +1082,7 @@ function renderSetup() {
   };
   lobbyRefresh = () => { if (!S && $('#lobby')) { drawLobby(); drawRoles(); } };
   const roleRow = k => { const r = ROLES[k], v = comp[k] || 0, av = availRole(k);
-    return `<div class="role ${av ? '' : 'off'}" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${av ? TEAM[r.team] : 'Seulement avec un narrateur ou un téléphone par joueur'}</small></summary><p>${esc(r.d)}</p></details>
+    return `<div class="role ${av || v ? '' : 'off'}" style="color:${r.c}">${icon(k)}<details><summary style="color:var(--ink)">${esc(r.n)}${r.step ? ` (×${r.step})` : ''}<small>${av ? TEAM[r.team] : sizeOk(k) ? 'Seulement avec un narrateur ou un téléphone par joueur' : `À partir de ${r.min} joueurs`}</small></summary><p>${esc(r.d)}</p></details>
       <div class="cnt"><button data-k="${k}" data-d="-1" aria-label="Retirer ${esc(r.n)}" ${v ? '' : 'disabled'}>−</button><b style="color:var(--ink)">${v}</b><button data-k="${k}" data-d="1" aria-label="Ajouter ${esc(r.n)}" ${v >= r.max || !av ? 'disabled' : ''}>+</button></div></div>`; };
   const drawRoles = () => {
     const open = [...app.querySelectorAll('.role details[open]')].map(d => d.closest('.role').querySelector('[data-k]').dataset.k);
